@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Red dragonfly nature companion</title>
+  <defs>
+    <radialGradient id="bg" cx="58%" cy="22%" r="78%">
+      <stop offset="0" stop-color="#e7fbff"/>
+      <stop offset=".48" stop-color="#ccecf5"/>
+      <stop offset="1" stop-color="#6db7c9"/>
+    </radialGradient>
+    <linearGradient id="wing" x1="55" y1="95" x2="265" y2="206">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".88"/>
+      <stop offset=".65" stop-color="#b9edf7" stop-opacity=".44"/>
+      <stop offset="1" stop-color="#4ca7b0" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="body" x1="143" y1="83" x2="180" y2="246">
+      <stop offset="0" stop-color="#ffb45d"/>
+      <stop offset=".5" stop-color="#f15a36"/>
+      <stop offset="1" stop-color="#9f2b32"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#115565" flood-opacity=".22"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" rx="48" fill="url(#bg)"/>
+  <path d="M54 242c58-9 108-32 150-86 23-29 40-44 74-51" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" opacity=".32"/>
+  <g filter="url(#shadow)">
+    <path d="M153 134C94 78 40 65 35 105c-5 38 50 56 112 47Z" fill="url(#wing)" stroke="#ffffff" stroke-width="5"/>
+    <path d="M167 134c59-56 113-69 118-29 5 38-50 56-112 47Z" fill="url(#wing)" stroke="#ffffff" stroke-width="5"/>
+    <path d="M151 166C85 177 42 209 61 237c18 27 67-2 100-53Z" fill="url(#wing)" stroke="#ffffff" stroke-width="5"/>
+    <path d="M169 166c66 11 109 43 90 71-18 27-67-2-100-53Z" fill="url(#wing)" stroke="#ffffff" stroke-width="5"/>
+    <path d="M151 93c10-21 28-21 38 0 12 25 9 111-29 158-38-47-41-133-29-158Z" fill="url(#body)"/>
+    <circle cx="146" cy="87" r="20" fill="#333348"/>
+    <circle cx="174" cy="87" r="20" fill="#333348"/>
+    <circle cx="147" cy="84" r="8" fill="#dff9ff"/>
+    <circle cx="175" cy="84" r="8" fill="#dff9ff"/>
+    <path d="M141 131h38M139 166h42M145 202h30" stroke="#fff3b0" stroke-width="7" stroke-linecap="round" opacity=".65"/>
+  </g>
+</svg>

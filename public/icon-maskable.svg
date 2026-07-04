@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="万物有灵图标">
+  <rect width="512" height="512" fill="#0f6b7f"/>
+  <circle cx="256" cy="256" r="166" fill="#f6fbf7"/>
+  <circle cx="256" cy="256" r="100" fill="none" stroke="#0f6b7f" stroke-width="32"/>
+  <path d="M320 322 390 392" fill="none" stroke="#0f6b7f" stroke-linecap="round" stroke-width="36"/>
+  <path d="M224 275c-51-42-61-91-35-121 29-32 72-12 85 26 19-29 65-35 87 6 26 48-23 110-96 126-16 3-29-11-41-37Z" fill="#7ecf75"/>
+  <path d="M276 180c-2 50-18 86-50 112" fill="none" stroke="#16764a" stroke-linecap="round" stroke-width="15"/>
+  <circle cx="374" cy="132" r="20" fill="#f5c542"/>
+</svg>

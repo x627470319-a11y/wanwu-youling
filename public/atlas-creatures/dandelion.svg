@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Dandelion seed puff nature companion</title>
+  <defs>
+    <radialGradient id="bg" cx="52%" cy="22%" r="82%">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset=".5" stop-color="#e6f7e8"/>
+      <stop offset="1" stop-color="#9fcf9d"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#45684b" flood-opacity=".18"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" rx="48" fill="url(#bg)"/>
+  <path d="M159 182c-10 38-8 70 0 99" stroke="#3d8d54" stroke-width="14" stroke-linecap="round"/>
+  <path d="M151 238c-35-16-58-11-76 16 34 8 58 1 76-16ZM168 239c35-18 58-13 76 14-34 9-58 3-76-14Z" fill="#55a866"/>
+  <g filter="url(#shadow)">
+    <circle cx="160" cy="136" r="74" fill="#ffffff" opacity=".76"/>
+    <g stroke="#ffffff" stroke-width="7" stroke-linecap="round">
+      <path d="M160 136V54"/>
+      <path d="M160 136v82"/>
+      <path d="M160 136H78"/>
+      <path d="M160 136h82"/>
+      <path d="M160 136 101 77"/>
+      <path d="M160 136 219 77"/>
+      <path d="M160 136 101 195"/>
+      <path d="M160 136 219 195"/>
+      <path d="M160 136 130 60"/>
+      <path d="M160 136 190 60"/>
+      <path d="M160 136 85 106"/>
+      <path d="M160 136 235 106"/>
+      <path d="M160 136 85 166"/>
+      <path d="M160 136 235 166"/>
+    </g>
+    <circle cx="160" cy="136" r="34" fill="#f8f1c8"/>
+    <circle cx="149" cy="128" r="5" fill="#435d62"/>
+    <circle cx="171" cy="128" r="5" fill="#435d62"/>
+    <path d="M149 147c8 8 16 8 24 0" fill="none" stroke="#6f8388" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g fill="#fff" opacity=".9">
+    <circle cx="55" cy="92" r="7"/>
+    <circle cx="254" cy="64" r="6"/>
+    <circle cx="263" cy="231" r="8"/>
+  </g>
+</svg>

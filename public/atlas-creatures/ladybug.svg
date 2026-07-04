@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Seven-spotted lady beetle nature companion</title>
+  <defs>
+    <radialGradient id="bg" cx="36%" cy="24%" r="72%">
+      <stop offset="0" stop-color="#fff5b8"/>
+      <stop offset=".46" stop-color="#d8f0b7"/>
+      <stop offset="1" stop-color="#74ba76"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="82" y1="86" x2="238" y2="236">
+      <stop offset="0" stop-color="#ff7b4d"/>
+      <stop offset=".48" stop-color="#e83831"/>
+      <stop offset="1" stop-color="#a61d25"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#24523f" flood-opacity=".22"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" rx="48" fill="url(#bg)"/>
+  <circle cx="76" cy="78" r="30" fill="#fff" opacity=".28"/>
+  <circle cx="250" cy="235" r="52" fill="#2f9e67" opacity=".14"/>
+  <g filter="url(#shadow)">
+    <ellipse cx="160" cy="178" rx="82" ry="74" fill="url(#shell)"/>
+    <path d="M160 108c19 21 25 45 25 74 0 28-9 51-25 70-16-19-25-42-25-70 0-29 6-53 25-74Z" fill="#3b2025" opacity=".25"/>
+    <circle cx="128" cy="153" r="13" fill="#201b22"/>
+    <circle cx="194" cy="153" r="13" fill="#201b22"/>
+    <circle cx="116" cy="196" r="12" fill="#201b22"/>
+    <circle cx="204" cy="196" r="12" fill="#201b22"/>
+    <circle cx="160" cy="217" r="11" fill="#201b22"/>
+    <ellipse cx="160" cy="112" rx="43" ry="34" fill="#22212a"/>
+    <circle cx="143" cy="105" r="7" fill="#fff8dc"/>
+    <circle cx="177" cy="105" r="7" fill="#fff8dc"/>
+    <path d="M119 100c-22-28-46-28-58-13" fill="none" stroke="#2d3a35" stroke-width="8" stroke-linecap="round"/>
+    <path d="M201 100c22-28 46-28 58-13" fill="none" stroke="#2d3a35" stroke-width="8" stroke-linecap="round"/>
+    <path d="M91 166c-26-5-43 0-57 15M229 166c26-5 43 0 57 15M97 210c-22 10-33 22-41 39M223 210c22 10 33 22 41 39" fill="none" stroke="#2d3a35" stroke-width="8" stroke-linecap="round"/>
+    <path d="M111 136c25-31 75-35 101-3" fill="none" stroke="#fff7db" stroke-width="8" stroke-linecap="round" opacity=".48"/>
+  </g>
+</svg>

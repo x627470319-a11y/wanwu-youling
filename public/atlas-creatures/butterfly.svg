@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Swallowtail butterfly nature companion</title>
+  <defs>
+    <radialGradient id="bg" cx="48%" cy="24%" r="78%">
+      <stop offset="0" stop-color="#fff6c7"/>
+      <stop offset=".52" stop-color="#f5d37d"/>
+      <stop offset="1" stop-color="#8bbf80"/>
+    </radialGradient>
+    <linearGradient id="wingA" x1="72" y1="72" x2="155" y2="197">
+      <stop offset="0" stop-color="#202a35"/>
+      <stop offset=".7" stop-color="#101822"/>
+      <stop offset="1" stop-color="#081018"/>
+    </linearGradient>
+    <linearGradient id="wingB" x1="248" y1="72" x2="165" y2="197">
+      <stop offset="0" stop-color="#223746"/>
+      <stop offset=".72" stop-color="#101822"/>
+      <stop offset="1" stop-color="#081018"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#3d3012" flood-opacity=".24"/>
+    </filter>
+  </defs>
+  <rect width="320" height="320" rx="48" fill="url(#bg)"/>
+  <circle cx="72" cy="242" r="42" fill="#2f9e67" opacity=".18"/>
+  <circle cx="253" cy="83" r="32" fill="#ffffff" opacity=".22"/>
+  <g filter="url(#shadow)">
+    <path d="M151 142C106 58 45 48 35 101c-8 43 44 72 108 78-36 22-44 53-20 73 24 20 49-11 39-69Z" fill="url(#wingA)"/>
+    <path d="M169 142c45-84 106-94 116-41 8 43-44 72-108 78 36 22 44 53 20 73-24 20-49-11-39-69Z" fill="url(#wingB)"/>
+    <ellipse cx="160" cy="169" rx="17" ry="73" fill="#3d2d26"/>
+    <circle cx="160" cy="94" r="21" fill="#2b252a"/>
+    <path d="M132 83c-20-21-39-24-56-9M188 83c20-21 39-24 56-9" fill="none" stroke="#2b252a" stroke-width="7" stroke-linecap="round"/>
+    <path d="M83 104c30 8 50 23 63 45M237 104c-30 8-50 23-63 45" fill="none" stroke="#f2d96b" stroke-width="14" stroke-linecap="round"/>
+    <circle cx="106" cy="154" r="11" fill="#f2d96b"/>
+    <circle cx="214" cy="154" r="11" fill="#f2d96b"/>
+    <circle cx="121" cy="204" r="8" fill="#78cdd6"/>
+    <circle cx="199" cy="204" r="8" fill="#78cdd6"/>
+    <path d="M151 122c6 10 12 10 18 0" stroke="#fff8df" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

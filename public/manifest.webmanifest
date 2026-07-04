@@ -1,0 +1,25 @@
+{
+  "name": "万物有灵",
+  "short_name": "万物有灵",
+  "description": "拍照识别自然生物，记录自己的自然图鉴。",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6fbf7",
+  "theme_color": "#0f6b7f",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
