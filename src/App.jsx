@@ -195,7 +195,31 @@ const defaultDraft = {
   note: '',
   imageDataUrl: '',
   fileName: '',
+  imageQueue: [],
 };
+
+function createPhotoQueueId(fileName = '') {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `photo-${crypto.randomUUID()}`;
+  }
+
+  return `photo-${Date.now().toString(36)}-${fileName}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function getDraftImageQueue(draft = {}) {
+  const queued = Array.isArray(draft.imageQueue)
+    ? draft.imageQueue.filter((item) => item?.imageDataUrl)
+    : [];
+  if (queued.length) return queued;
+  if (!draft.imageDataUrl) return [];
+  return [
+    {
+      id: 'current-photo',
+      imageDataUrl: draft.imageDataUrl,
+      fileName: draft.fileName || 'observation.jpg',
+    },
+  ];
+}
 
 const identificationStatusCopy = {
   confirmed: {
@@ -2919,6 +2943,7 @@ function CaptureView({
   result,
   setResult,
   isIdentifying,
+  identifyProgress,
   authUser,
   quota,
   onIdentify,
@@ -2939,6 +2964,8 @@ function CaptureView({
   const albumInputRef = useRef(null);
   const [isPreparingPhoto, setIsPreparingPhoto] = useState(false);
   const [photoMessage, setPhotoMessage] = useState('');
+  const imageQueue = getDraftImageQueue(draft);
+  const queuedCount = imageQueue.length;
   const quotaExhausted = quota?.limit !== null && quota?.remaining <= 0;
   const identifyLabel = !draft.imageDataUrl
     ? '先选择照片'
@@ -2947,35 +2974,59 @@ function CaptureView({
       : quotaExhausted
         ? '次数已用完'
         : isIdentifying
-          ? '识别中'
-          : '开始识别';
+          ? queuedCount > 1
+            ? `识别 ${queuedCount} 张`
+            : '识别中'
+          : queuedCount > 1
+            ? `识别 ${queuedCount} 张`
+            : '开始识别';
 
   async function handleFileChange(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!isLikelyImageFile(file)) {
+    const files = Array.from(event.target.files || []);
+    if (!files.length) return;
+
+    const validFiles = files.filter(isLikelyImageFile);
+    if (!validFiles.length) {
       setPhotoMessage('请选择照片文件，支持 JPG、PNG、WebP 和手机常见照片格式。');
       event.target.value = '';
       return;
     }
 
     setIsPreparingPhoto(true);
-    setPhotoMessage('正在压缩照片，减少上传时间。');
+    setPhotoMessage(validFiles.length > 1 ? `正在准备 ${validFiles.length} 张照片，减少上传时间。` : '正在压缩照片，减少上传时间。');
     try {
-      const compressed = await compressImage(file);
+      const prepared = [];
+      for (const file of validFiles) {
+        const compressed = await compressImage(file);
+        prepared.push({
+          id: createPhotoQueueId(file.name),
+          imageDataUrl: compressed,
+          fileName: file.name,
+        });
+      }
+      const first = prepared[0];
       setDraft((current) => ({
         ...current,
-        imageDataUrl: compressed,
-        fileName: file.name,
+        imageDataUrl: first.imageDataUrl,
+        fileName: first.fileName,
+        imageQueue: prepared,
       }));
       setResult(null);
-      setPhotoMessage('照片已准备好，可以开始识别。');
+      setPhotoMessage(prepared.length > 1 ? `已准备 ${prepared.length} 张照片，将按顺序识别并保存历史。` : '照片已准备好，可以开始识别。');
     } catch {
       setPhotoMessage('照片读取失败。如果是 HEIC 原图，可以先截图或选择 JPG/PNG 再试。');
     } finally {
       setIsPreparingPhoto(false);
       event.target.value = '';
     }
+  }
+
+  function handleSelectQueuedPhoto(item) {
+    setDraft((current) => ({
+      ...current,
+      imageDataUrl: item.imageDataUrl,
+      fileName: item.fileName,
+    }));
   }
 
   if (result) {
@@ -3031,6 +3082,7 @@ function CaptureView({
           className="visually-hidden"
           type="file"
           accept="image/*"
+          multiple
           onChange={handleFileChange}
         />
 
@@ -3048,8 +3100,40 @@ function CaptureView({
             {identifyLabel}
           </button>
         </div>
+        {imageQueue.length > 1 && (
+          <div className="photo-batch-strip" aria-label="待识别照片队列">
+            <div className="photo-batch-strip__head">
+              <span>待识别队列</span>
+              <strong>{imageQueue.length} 张</strong>
+            </div>
+            <div className="photo-batch-list">
+              {imageQueue.map((item, index) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className={draft.imageDataUrl === item.imageDataUrl ? 'active' : ''}
+                  onClick={() => handleSelectQueuedPhoto(item)}
+                  disabled={isPreparingPhoto || isIdentifying}
+                  aria-label={`预览第 ${index + 1} 张照片`}
+                >
+                  <img src={item.imageDataUrl} alt="" />
+                  <span>{index + 1}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {photoMessage && <p className="photo-status">{photoMessage}</p>}
         <QuotaHint authUser={authUser} quota={quota} />
+        {isIdentifying && identifyProgress && (
+          <div className="identify-progress-note" role="status">
+            <Loader2 className="spin" size={16} />
+            <span>
+              正在识别第 {identifyProgress.index} / {identifyProgress.total} 张
+              {identifyProgress.fileName ? `：${identifyProgress.fileName}` : ''}
+            </span>
+          </div>
+        )}
       </section>
 
       <section className="identify-router-panel" aria-label="识别接口选择">
@@ -4782,18 +4866,41 @@ function UnlockCelebration({ item, onClose }) {
   );
 }
 
-function IdentifySuccessPopup({ result }) {
-  if (!result) return null;
+function IdentifySuccessPopup({ notice, onClose, onViewResult }) {
+  if (!notice) return null;
+  const result = notice.result || notice;
+  const noticeDraft = notice.draft || {};
+  const total = notice.total || 1;
+  const index = notice.index || 1;
 
   return (
-    <div className="identify-popup" role="status" aria-live="polite">
+    <div className="identify-popup" role="dialog" aria-modal="true" aria-label="识别结果待确认">
       <div className="identify-popup__card">
-        <div className="identify-popup__icon">
-          <CheckCircle2 size={24} />
+        <button className="identify-popup__close" type="button" onClick={onClose} aria-label="关闭识别结果提示">
+          <X size={18} />
+        </button>
+        <div className="identify-popup__photo">
+          {noticeDraft.imageDataUrl ? <img src={noticeDraft.imageDataUrl} alt={`${result.speciesName} 观察照片`} /> : <PawPrint size={38} />}
+          <div className="identify-popup__scan" aria-hidden="true" />
         </div>
-        <div>
-          <strong>识别完成</strong>
-          <span>可能是「{result.speciesName}」，正在带你看结果。</span>
+        <div className="identify-popup__body">
+          <span className="result-kicker">{total > 1 ? `第 ${index} / ${total} 张` : '自然研究所鉴定'}</span>
+          <h2>{result.speciesName || '待确认自然观察'}</h2>
+          <p>{result.latin || result.group || '等待进一步确认'}</p>
+          <div className="identify-popup__saved">
+            <CheckCircle2 size={16} />
+            <span>已先保存到历史识别；不确认也不会丢失。</span>
+          </div>
+          <small>你可以现在查看并确认，也可以关闭后稍后到「历史」里继续确认。</small>
+        </div>
+        <div className="identify-popup__actions">
+          <button className="save-action" type="button" onClick={onViewResult}>
+            查看结果
+            <ChevronRight size={18} />
+          </button>
+          <button className="secondary-action" type="button" onClick={onClose}>
+            稍后确认
+          </button>
         </div>
       </div>
     </div>
@@ -4830,6 +4937,7 @@ export default function App() {
   const [draft, setDraft] = useState(defaultDraft);
   const [result, setResult] = useState(null);
   const [isIdentifying, setIsIdentifying] = useState(false);
+  const [identifyProgress, setIdentifyProgress] = useState(null);
   const [toast, setToast] = useState('');
   const [unlockCelebration, setUnlockCelebration] = useState(null);
   const [identifyNotice, setIdentifyNotice] = useState(null);
@@ -4971,27 +5079,22 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    if (!identifyNotice) return undefined;
+  function closeIdentifyNotice({ scrollToResult = false } = {}) {
+    setIdentifyNotice(null);
+    if (!scrollToResult) return;
 
-    const timer = window.setTimeout(() => {
-      setIdentifyNotice(null);
-      window.requestAnimationFrame(() => {
-        const element = resultRef.current;
-        if (!element) return;
-        const targetTop = element.getBoundingClientRect().top + window.scrollY - 14;
-        window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-      });
-    }, 850);
-
-    return () => {
-      window.clearTimeout(timer);
-    };
-  }, [identifyNotice]);
+    window.requestAnimationFrame(() => {
+      const element = resultRef.current;
+      if (!element) return;
+      const targetTop = element.getBoundingClientRect().top + window.scrollY - 14;
+      window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+    });
+  }
 
   async function handleIdentify() {
-    if (!draft.imageDataUrl) {
-      setToast('先拍照或从相册选择一张照片');
+    let identifyItems = getDraftImageQueue(draft);
+    if (!identifyItems.length) {
+      setToast('先拍照或从相册选择照片');
       return;
     }
     if (auth.quota?.limit !== null && auth.quota?.remaining <= 0) {
@@ -5000,26 +5103,73 @@ export default function App() {
       return;
     }
 
+    if (auth.quota?.limit !== null && Number(auth.quota?.remaining ?? identifyItems.length) < identifyItems.length) {
+      const allowedCount = Math.max(0, Number(auth.quota?.remaining || 0));
+      identifyItems = identifyItems.slice(0, allowedCount);
+      setToast(`剩余次数只够识别 ${allowedCount} 张，后面的照片先保留。`);
+    }
+
     setIsIdentifying(true);
+    setCollectionSupplementOpen(false);
+    setCollectionStatus('confirmed');
+    let successCount = 0;
+    let failedCount = 0;
+
     try {
-      const aiResult = await identifyObservation({
-        imageDataUrl: draft.imageDataUrl,
-        fileName: draft.fileName,
-        scene: draft.scene,
-        identifyTarget: draft.identifyTarget,
-      });
-      const historyEntry = createIdentifyHistoryEntry(aiResult, draft);
-      const resultWithHistory = { ...aiResult, historyId: historyEntry.id };
-      const savedHistoryEntry = {
-        ...historyEntry,
-        result: createIdentifyHistoryResult(resultWithHistory),
-      };
-      setCollectionSupplementOpen(false);
-      setCollectionStatus('confirmed');
-      setIdentifyHistory((current) => [savedHistoryEntry, ...current].slice(0, identifyHistoryLimit));
-      setResult(resultWithHistory);
-      setIdentifyNotice(resultWithHistory);
-      if (aiResult.quota) setAuth((current) => ({ ...current, quota: aiResult.quota }));
+      for (let index = 0; index < identifyItems.length; index += 1) {
+        const item = identifyItems[index];
+        const itemDraft = {
+          ...draft,
+          imageDataUrl: item.imageDataUrl,
+          fileName: item.fileName,
+        };
+        setDraft(itemDraft);
+        setIdentifyProgress({
+          index: index + 1,
+          total: identifyItems.length,
+          fileName: item.fileName,
+        });
+
+        try {
+          const aiResult = await identifyObservation({
+            imageDataUrl: item.imageDataUrl,
+            fileName: item.fileName,
+            scene: draft.scene,
+            identifyTarget: draft.identifyTarget,
+          });
+          const historyEntry = createIdentifyHistoryEntry(aiResult, itemDraft);
+          const resultWithHistory = { ...aiResult, historyId: historyEntry.id };
+          const savedHistoryEntry = {
+            ...historyEntry,
+            result: createIdentifyHistoryResult(resultWithHistory),
+          };
+
+          successCount += 1;
+          setIdentifyHistory((current) => [savedHistoryEntry, ...current].slice(0, identifyHistoryLimit));
+          setResult(resultWithHistory);
+          setIdentifyNotice({
+            result: resultWithHistory,
+            draft: itemDraft,
+            index: index + 1,
+            total: identifyItems.length,
+          });
+          if (aiResult.quota) setAuth((current) => ({ ...current, quota: aiResult.quota }));
+        } catch (error) {
+          failedCount += 1;
+          setToast(error.message || '识别失败');
+          if (['AUTH_REQUIRED', 'QUOTA_EXCEEDED', 'DAILY_LIMIT_EXCEEDED', 'DAILY_BUDGET_EXCEEDED'].includes(error?.code)) {
+            setQuotaNotice(true);
+            if (error.quota) setAuth((current) => ({ ...current, quota: error.quota }));
+            break;
+          }
+        }
+      }
+
+      if (successCount > 1) {
+        setToast(`已识别 ${successCount} 张，未确认结果都已保存到历史。`);
+      } else if (successCount === 1 && failedCount === 0) {
+        setToast('识别结果已先保存到历史，确认后再点亮图鉴。');
+      }
     } catch (error) {
       setToast(error.message || '识别失败');
       if (['AUTH_REQUIRED', 'QUOTA_EXCEEDED', 'DAILY_LIMIT_EXCEEDED', 'DAILY_BUDGET_EXCEEDED'].includes(error?.code)) {
@@ -5028,6 +5178,7 @@ export default function App() {
       }
     } finally {
       setIsIdentifying(false);
+      setIdentifyProgress(null);
     }
   }
 
@@ -5309,6 +5460,7 @@ export default function App() {
             result={result}
             setResult={setResult}
             isIdentifying={isIdentifying}
+            identifyProgress={identifyProgress}
             authUser={auth.user}
             quota={auth.quota}
             onIdentify={handleIdentify}
@@ -5353,7 +5505,11 @@ export default function App() {
         </div>
       )}
 
-      <IdentifySuccessPopup result={identifyNotice} />
+      <IdentifySuccessPopup
+        notice={identifyNotice}
+        onClose={() => closeIdentifyNotice()}
+        onViewResult={() => closeIdentifyNotice({ scrollToResult: true })}
+      />
       {collectionSupplementOpen && (
         <CollectionSupplementModal
           result={result}
