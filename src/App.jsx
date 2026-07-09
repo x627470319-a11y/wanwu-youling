@@ -2818,7 +2818,8 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
               const detailUrl = getCandidateDetailUrl(candidate, referenceImage, result);
               const learningFact = getCandidateLearningFact(candidate, result, referenceImage);
               const learningLinks = getCandidateLearningLinks(candidate, result, references);
-              const extraReferences = references.slice(1, 4);
+              const referencePreviewImages = references.slice(0, 4);
+              const secondaryLinks = learningLinks.filter((link) => link.url !== detailUrl).slice(0, 2);
 
               return (
                 <article
@@ -2858,13 +2859,9 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                     </div>
                     <em>{candidate.confidence}%</em>
                   </button>
-                  <div className="candidate-card__hint">
-                    <Info size={13} />
-                    <span>先看参考图像不像，再点资料了解习性、分布和更多照片。</span>
-                  </div>
-                  {extraReferences.length > 0 && (
+                  {referencePreviewImages.length > 0 && (
                     <div className="candidate-card__thumbs" aria-label={`${candidate.name} 更多参考图`}>
-                      {extraReferences.map((item) => (
+                      {referencePreviewImages.map((item) => (
                         <a
                           href={item.pageUrl || detailUrl}
                           target="_blank"
@@ -2877,13 +2874,12 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                       ))}
                     </div>
                   )}
-                  <div className="candidate-card__learn">
-                    <div className="candidate-card__facts">
+                  <div className="candidate-card__footer">
+                    <div className="candidate-card__meta-row">
                       <span>
                         <BookOpen size={13} />
-                        资料
+                        {candidate.group || result.group || result.category || '待确认类群'}
                       </span>
-                      <span>{candidate.group || result.group || result.category || '待确认类群'}</span>
                       <span>{references.length ? `${references.length} 张参考图` : '等待补图'}</span>
                     </div>
                     <div className="candidate-card__links" aria-label={`${candidate.name} 深入资料链接`}>
@@ -2891,7 +2887,7 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                         深入了解
                         <ChevronRight size={15} />
                       </a>
-                      {learningLinks.slice(0, 3).map((link) => (
+                      {secondaryLinks.map((link) => (
                         <a className="candidate-card__mini-link" href={link.url} target="_blank" rel="noreferrer" key={`${link.label}-${link.url}`}>
                           {link.label}
                         </a>

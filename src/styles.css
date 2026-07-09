@@ -1645,35 +1645,19 @@ select:focus {
   line-height: 1.45;
 }
 
-.candidate-card__hint {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  margin: 9px 0 0 74px;
-  color: #5b7478;
-  font-size: 10px;
-  font-weight: 850;
-  line-height: 1.4;
-}
-
-.candidate-card__hint svg {
-  flex: 0 0 auto;
-  color: #2d8da2;
-}
-
 .candidate-card__thumbs {
   display: flex;
-  gap: 7px;
-  margin: 9px 0 0 74px;
+  gap: 6px;
+  margin: 10px 0 0 74px;
 }
 
 .candidate-card__thumbs a {
   overflow: hidden;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   background: #f0f8f4;
   border: 1px solid #d8ece5;
-  border-radius: 12px;
+  border-radius: 10px;
   box-shadow: 0 6px 14px rgb(29 80 72 / 8%);
 }
 
@@ -1683,24 +1667,22 @@ select:focus {
   object-fit: cover;
 }
 
-.candidate-card__learn {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-  align-items: center;
+.candidate-card__footer {
+  display: block;
   margin: 10px 0 0 74px;
   padding-top: 9px;
   border-top: 1px dashed #d6ebe4;
 }
 
-.candidate-card__facts {
+.candidate-card__meta-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  min-width: 0;
+  align-items: center;
+  margin-bottom: 8px;
 }
 
-.candidate-card__facts span {
+.candidate-card__meta-row span {
   display: inline-flex;
   min-height: 24px;
   align-items: center;
@@ -1717,8 +1699,9 @@ select:focus {
 .candidate-card__links {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
 }
 
 .candidate-card__link {
@@ -1774,18 +1757,16 @@ select:focus {
 }
 
 @media (max-width: 420px) {
-  .candidate-card__hint,
   .candidate-card__thumbs {
+    margin-left: 74px;
+  }
+
+  .candidate-card__footer {
     margin-left: 0;
   }
 
-  .candidate-card__learn {
-    grid-template-columns: 1fr;
-    margin-left: 0;
-  }
-
-  .candidate-card__links {
-    justify-content: flex-start;
+  .candidate-card__mini-link {
+    min-height: 30px;
   }
 }
 
