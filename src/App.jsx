@@ -657,12 +657,49 @@ function getVisualEvidence(result) {
 }
 
 function getFilteredCandidates(result) {
-  if (!Array.isArray(result?.candidates)) return [];
-  const selectedName = result.selectedCandidateName || '';
-  return result.candidates
-    .filter((candidate) => candidate?.name && candidate.confidence > 0)
-    .filter((candidate) => (candidate.name !== result.speciesName || candidate.name === selectedName) && candidate.name !== '其他')
-    .slice(0, 4);
+  if (!result) return [];
+
+  const rawCandidates = Array.isArray(result.candidates)
+    ? result.candidates.filter((candidate) => candidate?.name && candidate.name !== '其他' && Number(candidate.confidence || 0) > 0)
+    : [];
+  const speciesName = result.speciesName && result.speciesName !== '其他' ? result.speciesName : '';
+  const sameAsPrimary = rawCandidates.find((candidate) => candidate.name === speciesName);
+  const primaryCandidate = speciesName
+    ? {
+        ...(sameAsPrimary || {}),
+        name: speciesName,
+        latin: sameAsPrimary?.latin || result.latin || '',
+        confidence: sameAsPrimary?.confidence || result.confidence || 0,
+        reason:
+          sameAsPrimary?.reason ||
+          result.selectedCandidateReason ||
+          result.hint ||
+          result.intro ||
+          'AI 当前认为这是最可能的方向，建议对照参考图和现场特征继续确认。',
+        group: sameAsPrimary?.group || result.group || result.category || '',
+        imageUrl: sameAsPrimary?.imageUrl || result.referenceImage || '',
+        baikeUrl: sameAsPrimary?.baikeUrl || result.baikeUrl || '',
+        isPrimaryResult: true,
+      }
+    : null;
+
+  const candidates = [];
+  const seen = new Set();
+  const addCandidate = (candidate) => {
+    if (!candidate?.name || candidate.name === '其他') return;
+    const key = `${candidate.name}|${candidate.latin || ''}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(candidate);
+  };
+
+  addCandidate(primaryCandidate);
+  rawCandidates
+    .filter((candidate) => candidate.name !== speciesName)
+    .sort((a, b) => Number(b.confidence || 0) - Number(a.confidence || 0))
+    .forEach(addCandidate);
+
+  return candidates.slice(0, 4);
 }
 
 function createCandidateSpeciesId(candidate) {
@@ -671,6 +708,18 @@ function createCandidateSpeciesId(candidate) {
 
 function getCandidateReferenceKey(candidate) {
   return `${candidate?.name || ''}|${candidate?.latin || ''}`;
+}
+
+function getInlineCandidateReference(candidate, result) {
+  const imageUrl = candidate?.imageUrl || (candidate?.isPrimaryResult ? result?.referenceImage : '');
+  if (!imageUrl) return null;
+
+  return {
+    imageUrl,
+    thumbnailUrl: imageUrl,
+    source: candidate?.isPrimaryResult ? '首选结果参考图' : '候选结果参考图',
+    license: '',
+  };
 }
 
 function applyCandidateSelection(result, candidate, referenceImage = null) {
@@ -2554,7 +2603,9 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
   const taxonomyTags = getTaxonomyTags(result);
   const evidence = getVisualEvidence(result);
   const candidates = getFilteredCandidates(result);
-  const candidateSignature = candidates.map(getCandidateReferenceKey).join('@@');
+  const candidateSignature = candidates
+    .map((candidate) => `${getCandidateReferenceKey(candidate)}|${candidate.imageUrl || ''}|${candidate.isPrimaryResult ? 'primary' : 'candidate'}`)
+    .join('@@');
   const [candidateReferences, setCandidateReferences] = useState({});
   const isKnown = hasObservedSpecies(records, result);
   const atlasNo = getAtlasNumber(result, records);
@@ -2663,34 +2714,38 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
             </span>
             <strong>待确认</strong>
           </div>
-          <p>照片线索还不足以直接定种，先把最可能的方向列出来，方便继续观察和复核。</p>
+          <p>先对照 AI 首选结果和其他可能方向，结合参考图、地点和行为继续确认。</p>
           <div className="candidate-list" aria-label="候选结果">
             {candidates.map((candidate) => {
               const referenceState = candidateReferences[getCandidateReferenceKey(candidate)];
-              const referenceImage = referenceState?.images?.[0] || null;
+              const inlineReference = getInlineCandidateReference(candidate, result);
+              const referenceImage = inlineReference || referenceState?.images?.[0] || null;
+              const imageSrc = referenceImage?.thumbnailUrl || referenceImage?.imageUrl || '';
+              const isSelected = result.selectedCandidateName === candidate.name;
 
               return (
                 <button
-                  className={`candidate-card ${result.selectedCandidateName === candidate.name ? 'candidate-card--selected' : ''}`}
-                  key={`${candidate.name}-${candidate.confidence}`}
+                  className={`candidate-card ${isSelected ? 'candidate-card--selected' : ''} ${candidate.isPrimaryResult ? 'candidate-card--primary' : ''}`}
+                  key={`${candidate.name}-${candidate.latin || ''}-${candidate.confidence}-${candidate.isPrimaryResult ? 'primary' : 'candidate'}`}
                   type="button"
-                  aria-pressed={result.selectedCandidateName === candidate.name}
+                  aria-pressed={isSelected}
                   onClick={() => onSelectCandidate(candidate, referenceImage)}
                 >
                   <div className="candidate-card__media" aria-hidden="true">
-                    {referenceState?.status === 'loading' ? (
+                    {referenceState?.status === 'loading' && !referenceImage ? (
                       <Loader2 size={18} className="spin" />
                     ) : referenceImage ? (
-                      <img src={referenceImage.thumbnailUrl} alt="" loading="lazy" />
+                      <img src={imageSrc} alt="" loading="lazy" referrerPolicy="no-referrer" />
                     ) : (
                       <Search size={18} />
                     )}
-                    <span>{referenceImage ? '参考图' : '待补图'}</span>
+                    <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '参考图') : '待补图'}</span>
                   </div>
                   <div className="candidate-card__content">
                     <strong>
                       {candidate.name}
-                      {result.selectedCandidateName === candidate.name && <span>已选作本次结果</span>}
+                      {candidate.isPrimaryResult && !isSelected && <span>AI 首选</span>}
+                      {isSelected && <span>已选作本次结果</span>}
                     </strong>
                     {candidate.latin && <small>{candidate.latin}</small>}
                     {candidate.reason && <p>{candidate.reason}</p>}
