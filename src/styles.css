@@ -1645,6 +1645,44 @@ select:focus {
   line-height: 1.45;
 }
 
+.candidate-card__hint {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  margin: 9px 0 0 74px;
+  color: #5b7478;
+  font-size: 10px;
+  font-weight: 850;
+  line-height: 1.4;
+}
+
+.candidate-card__hint svg {
+  flex: 0 0 auto;
+  color: #2d8da2;
+}
+
+.candidate-card__thumbs {
+  display: flex;
+  gap: 7px;
+  margin: 9px 0 0 74px;
+}
+
+.candidate-card__thumbs a {
+  overflow: hidden;
+  width: 44px;
+  height: 44px;
+  background: #f0f8f4;
+  border: 1px solid #d8ece5;
+  border-radius: 12px;
+  box-shadow: 0 6px 14px rgb(29 80 72 / 8%);
+}
+
+.candidate-card__thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .candidate-card__learn {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1676,6 +1714,13 @@ select:focus {
   font-weight: 900;
 }
 
+.candidate-card__links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
 .candidate-card__link {
   display: inline-flex;
   min-height: 32px;
@@ -1693,7 +1738,25 @@ select:focus {
   box-shadow: 0 8px 18px rgb(33 143 147 / 15%);
 }
 
-.candidate-card__link:focus-visible {
+.candidate-card__mini-link {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  color: #1a6d73;
+  background: #eff9f6;
+  border: 1px solid #d4ebe4;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 950;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.candidate-card__link:focus-visible,
+.candidate-card__mini-link:focus-visible,
+.candidate-card__thumbs a:focus-visible {
   outline: 3px solid rgb(57 169 220 / 30%);
   outline-offset: 2px;
 }
@@ -1711,13 +1774,18 @@ select:focus {
 }
 
 @media (max-width: 420px) {
+  .candidate-card__hint,
+  .candidate-card__thumbs {
+    margin-left: 0;
+  }
+
   .candidate-card__learn {
     grid-template-columns: 1fr;
     margin-left: 0;
   }
 
-  .candidate-card__link {
-    width: fit-content;
+  .candidate-card__links {
+    justify-content: flex-start;
   }
 }
 

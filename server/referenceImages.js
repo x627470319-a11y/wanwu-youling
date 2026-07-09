@@ -1,6 +1,7 @@
 const CACHE_TTL_MS = Number(process.env.REFERENCE_IMAGE_CACHE_TTL_MS || 12 * 60 * 60 * 1000);
 const PROVIDER_TIMEOUT_MS = Number(process.env.REFERENCE_IMAGE_PROVIDER_TIMEOUT_MS || 4500);
-const WIKIMEDIA_ENABLED = process.env.REFERENCE_IMAGE_WIKIMEDIA_ENABLED === 'true';
+const WIKIMEDIA_ENABLED = process.env.REFERENCE_IMAGE_WIKIMEDIA_ENABLED !== 'false';
+const WIKIPEDIA_ENABLED = process.env.REFERENCE_IMAGE_WIKIPEDIA_ENABLED !== 'false';
 const MAX_LIMIT = 6;
 
 const referenceCache = new Map();
@@ -19,6 +20,24 @@ function stripHtml(value = '') {
   return normalizeText(`${value}`.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' '));
 }
 
+function cleanChineseNatureName(value = '') {
+  return normalizeText(value)
+    .replace(/待确认/g, '')
+    .replace(/某种|某只|一种|可能的/g, '')
+    .replace(/（.*?）|\(.*?\)/g, '')
+    .replace(/幼虫|成虫|若虫|卵|蛹/g, '')
+    .replace(/自然观察/g, '')
+    .trim();
+}
+
+function cleanLatinName(value = '') {
+  return normalizeText(value)
+    .replace(/\b(larva|larvae|nymph|adult|juvenile|egg|pupa|caterpillar)\b/gi, '')
+    .replace(/\s+(sp\.|spp\.)$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function createQueries({ name = '', latin = '' }) {
   const queries = [];
   const addQuery = (value) => {
@@ -27,12 +46,14 @@ function createQueries({ name = '', latin = '' }) {
   };
 
   addQuery(latin);
+  addQuery(cleanLatinName(latin));
   addQuery(name);
+  addQuery(cleanChineseNatureName(name));
 
-  const latinBase = normalizeText(latin).replace(/\s+(sp\.|spp\.)$/i, '');
+  const latinBase = cleanLatinName(latin).split(' ').slice(0, 2).join(' ');
   if (latinBase !== latin) addQuery(latinBase);
 
-  return queries.slice(0, 3);
+  return queries.slice(0, 5);
 }
 
 function createCacheKey(params) {
@@ -183,6 +204,46 @@ async function searchWikimedia(query, limit) {
     .slice(0, limit);
 }
 
+async function searchWikipedia(query, limit, lang = 'en') {
+  const url = new URL(`https://${lang}.wikipedia.org/w/api.php`);
+  url.searchParams.set('action', 'query');
+  url.searchParams.set('format', 'json');
+  url.searchParams.set('origin', '*');
+  url.searchParams.set('generator', 'search');
+  url.searchParams.set('gsrsearch', query);
+  url.searchParams.set('gsrlimit', String(Math.min(limit * 2, 8)));
+  url.searchParams.set('prop', 'pageimages|extracts');
+  url.searchParams.set('piprop', 'thumbnail|original');
+  url.searchParams.set('pithumbsize', '420');
+  url.searchParams.set('exintro', '1');
+  url.searchParams.set('explaintext', '1');
+  url.searchParams.set('exsentences', '2');
+
+  const data = await fetchJson(url);
+  const pages = Object.values(data.query?.pages || {});
+  return pages
+    .map((page) => {
+      const thumbnailUrl = page.thumbnail?.source || page.original?.source || '';
+      if (!thumbnailUrl || !/^https?:\/\//i.test(thumbnailUrl)) return null;
+
+      const title = normalizeText(page.title || query);
+      return {
+        source: lang === 'zh' ? '维基百科' : 'Wikipedia',
+        title,
+        latin: '',
+        thumbnailUrl,
+        imageUrl: page.original?.source || thumbnailUrl,
+        pageUrl: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/\s+/g, '_'))}`,
+        author: '',
+        license: '百科缩略图',
+        summary: normalizeText(page.extract || '').slice(0, 160),
+        query,
+      };
+    })
+    .filter(Boolean)
+    .slice(0, limit);
+}
+
 async function searchProvider(providerName, searchFn, queries, limit) {
   const startedAt = Date.now();
 
@@ -244,6 +305,13 @@ export async function findReferenceImages(params = {}) {
 
   if (WIKIMEDIA_ENABLED) {
     providerTasks.push(searchProvider('Wikimedia Commons', searchWikimedia, queries, limit));
+  }
+
+  if (WIKIPEDIA_ENABLED) {
+    providerTasks.push(
+      searchProvider('Wikipedia', (query, currentLimit) => searchWikipedia(query, currentLimit, 'en'), queries, limit),
+      searchProvider('维基百科', (query, currentLimit) => searchWikipedia(query, currentLimit, 'zh'), queries, limit)
+    );
   }
 
   const providerResults = await Promise.all(providerTasks);

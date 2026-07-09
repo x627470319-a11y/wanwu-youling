@@ -762,8 +762,12 @@ function getCandidateReferences(candidate, result, referenceState) {
   });
 }
 
+function getCandidateSearchText(candidate, result) {
+  return candidate?.latin || candidate?.name || result?.speciesName || 'nature';
+}
+
 function getCandidateDetailUrl(candidate, referenceImage, result) {
-  const fallbackQuery = encodeURIComponent(candidate?.latin || candidate?.name || result?.speciesName || 'nature');
+  const fallbackQuery = encodeURIComponent(getCandidateSearchText(candidate, result));
   return (
     candidate?.baikeUrl ||
     referenceImage?.pageUrl ||
@@ -774,11 +778,34 @@ function getCandidateDetailUrl(candidate, referenceImage, result) {
 
 function getCandidateLearningFact(candidate, result, referenceImage) {
   if (candidate?.reason) return candidate.reason;
+  if (referenceImage?.summary) return referenceImage.summary;
   if (candidate?.isPrimaryResult && result?.hint) return result.hint;
   if (referenceImage?.title && referenceImage.title !== candidate?.name) {
     return `参考图库中相近的资料名是「${referenceImage.title}」，可以继续对照照片细节。`;
   }
   return '先对照体形、颜色、斑纹和出现环境，再和家人一起确认。';
+}
+
+function getCandidateLearningLinks(candidate, result, references = []) {
+  const query = getCandidateSearchText(candidate, result);
+  const encoded = encodeURIComponent(query);
+  const links = [
+    candidate?.baikeUrl ? { label: '百科资料', url: candidate.baikeUrl } : null,
+    result?.baikeUrl && candidate?.isPrimaryResult ? { label: '首选百科', url: result.baikeUrl } : null,
+    references.find((item) => item?.pageUrl)?.pageUrl
+      ? { label: '图片来源', url: references.find((item) => item?.pageUrl)?.pageUrl }
+      : null,
+    { label: '物种库', url: `https://www.inaturalist.org/search?q=${encoded}` },
+    { label: '分布记录', url: `https://www.gbif.org/species/search?q=${encoded}` },
+    { label: '资料搜索', url: `https://www.wikipedia.org/search-redirect.php?search=${encoded}&language=zh&go=Go` },
+  ].filter(Boolean);
+  const seen = new Set();
+
+  return links.filter((link) => {
+    if (!link.url || seen.has(link.url)) return false;
+    seen.add(link.url);
+    return true;
+  }).slice(0, 4);
 }
 
 function applyCandidateSelection(result, candidate, referenceImage = null) {
@@ -2690,7 +2717,7 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
           const payload = await fetchReferenceImages({
             name: candidate.name,
             latin: candidate.latin,
-            limit: 1,
+            limit: 3,
           });
           return [key, { status: 'ready', images: payload.images || [], providers: payload.providers || [] }];
         } catch (error) {
@@ -2790,6 +2817,8 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
               const isSelected = result.selectedCandidateName === candidate.name;
               const detailUrl = getCandidateDetailUrl(candidate, referenceImage, result);
               const learningFact = getCandidateLearningFact(candidate, result, referenceImage);
+              const learningLinks = getCandidateLearningLinks(candidate, result, references);
+              const extraReferences = references.slice(1, 4);
 
               return (
                 <article
@@ -2829,6 +2858,25 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                     </div>
                     <em>{candidate.confidence}%</em>
                   </button>
+                  <div className="candidate-card__hint">
+                    <Info size={13} />
+                    <span>先看参考图像不像，再点资料了解习性、分布和更多照片。</span>
+                  </div>
+                  {extraReferences.length > 0 && (
+                    <div className="candidate-card__thumbs" aria-label={`${candidate.name} 更多参考图`}>
+                      {extraReferences.map((item) => (
+                        <a
+                          href={item.pageUrl || detailUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          key={`${item.source}-${item.imageUrl || item.thumbnailUrl || item.pageUrl}`}
+                          aria-label={`打开${item.source}参考图`}
+                        >
+                          <img src={item.thumbnailUrl || item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                        </a>
+                      ))}
+                    </div>
+                  )}
                   <div className="candidate-card__learn">
                     <div className="candidate-card__facts">
                       <span>
@@ -2838,10 +2886,17 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                       <span>{candidate.group || result.group || result.category || '待确认类群'}</span>
                       <span>{references.length ? `${references.length} 张参考图` : '等待补图'}</span>
                     </div>
-                    <a className="candidate-card__link" href={detailUrl} target="_blank" rel="noreferrer">
-                      深入了解
-                      <ChevronRight size={15} />
-                    </a>
+                    <div className="candidate-card__links" aria-label={`${candidate.name} 深入资料链接`}>
+                      <a className="candidate-card__link" href={detailUrl} target="_blank" rel="noreferrer">
+                        深入了解
+                        <ChevronRight size={15} />
+                      </a>
+                      {learningLinks.slice(0, 3).map((link) => (
+                        <a className="candidate-card__mini-link" href={link.url} target="_blank" rel="noreferrer" key={`${link.label}-${link.url}`}>
+                          {link.label}
+                        </a>
+                      ))}
+                    </div>
                   </div>
                 </article>
               );
