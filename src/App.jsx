@@ -762,6 +762,67 @@ function getCandidateReferences(candidate, result, referenceState) {
   });
 }
 
+function normalizeReferenceText(value = '') {
+  return `${value}`
+    .toLowerCase()
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[()（）【】[\]{}.,，。:：;；"'“”‘’/\\|_-]/g, ' ')
+    .replace(/\b(larva|larvae|nymph|adult|juvenile|egg|pupa|caterpillar|sp|spp)\b/g, ' ')
+    .replace(/待确认|某种|某只|一种|可能的|自然观察|幼虫|成虫|若虫|卵|蛹|图片|参考图|首选结果|候选结果/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function getLatinNameParts(value = '') {
+  return `${value}`
+    .trim()
+    .split(/\s+/)
+    .filter((part) => /^[a-z][a-z-]+$/i.test(part) && !/^(sp|spp|larva|larvae|nymph|adult|juvenile|egg|pupa|caterpillar)$/i.test(part));
+}
+
+function hasMeaningfulTextMatch(candidateText, referenceText) {
+  const candidateName = normalizeReferenceText(candidateText);
+  const referenceName = normalizeReferenceText(referenceText);
+  if (!candidateName || !referenceName || candidateName.length < 2) return false;
+  return referenceName.includes(candidateName) || candidateName.includes(referenceName);
+}
+
+function hasLatinMatch(candidateLatin, referenceLatinOrTitle) {
+  const candidateParts = getLatinNameParts(candidateLatin);
+  const referenceText = normalizeReferenceText(referenceLatinOrTitle);
+  if (!candidateParts.length || !referenceText) return false;
+
+  const genus = candidateParts[0]?.toLowerCase();
+  const species = candidateParts[1]?.toLowerCase();
+  if (genus && species && referenceText.includes(`${genus} ${species}`)) return true;
+  return Boolean(genus && genus.length >= 4 && referenceText.includes(genus));
+}
+
+function isInlineCandidateReference(reference) {
+  return /首选结果参考图|候选结果参考图/.test(reference?.source || '');
+}
+
+function isCandidateReferenceReliable(candidate, reference, result) {
+  if (!reference) return false;
+  if (isInlineCandidateReference(reference)) return true;
+
+  const pageUrl = reference.pageUrl || '';
+  if (candidate?.baikeUrl && pageUrl === candidate.baikeUrl) return true;
+  if (candidate?.isPrimaryResult && result?.baikeUrl && pageUrl === result.baikeUrl) return true;
+
+  const referenceTitle = [reference.title, reference.latin, reference.query, reference.summary].filter(Boolean).join(' ');
+  if (hasMeaningfulTextMatch(candidate?.name, referenceTitle)) return true;
+  if (hasLatinMatch(candidate?.latin, referenceTitle)) return true;
+
+  return false;
+}
+
+function getReliableCandidateReferences(candidate, result, referenceState) {
+  return getCandidateReferences(candidate, result, referenceState).filter((reference) =>
+    isCandidateReferenceReliable(candidate, reference, result)
+  );
+}
+
 function getCandidateSearchText(candidate, result) {
   return candidate?.latin || candidate?.name || result?.speciesName || 'nature';
 }
@@ -814,6 +875,7 @@ function applyCandidateSelection(result, candidate, referenceImage = null) {
   const selectedLatin = candidate.latin || result.latin || '';
   const selectedConfidence = candidate.confidence || result.confidence || 50;
   const selectedReason = candidate.reason || '';
+  const fallbackReferenceImage = candidate.isPrimaryResult ? result.referenceImage : '';
 
   return {
     ...result,
@@ -826,7 +888,7 @@ function applyCandidateSelection(result, candidate, referenceImage = null) {
     selectedCandidateName: selectedName,
     selectedCandidateReason: selectedReason,
     selectedFromCandidates: true,
-    referenceImage: referenceImage?.thumbnailUrl || referenceImage?.imageUrl || result.referenceImage || '',
+    referenceImage: referenceImage?.thumbnailUrl || referenceImage?.imageUrl || fallbackReferenceImage || '',
     selectedCandidateReference: referenceImage || null,
     candidates: result.candidates || [],
   };
@@ -2811,7 +2873,9 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
           <div className="candidate-list" aria-label="候选结果">
             {candidates.map((candidate) => {
               const referenceState = candidateReferences[getCandidateReferenceKey(candidate)];
-              const references = getCandidateReferences(candidate, result, referenceState);
+              const rawReferences = getCandidateReferences(candidate, result, referenceState);
+              const references = getReliableCandidateReferences(candidate, result, referenceState);
+              const hiddenReferenceCount = Math.max(0, rawReferences.length - references.length);
               const referenceImage = references[0] || null;
               const imageSrc = referenceImage?.thumbnailUrl || referenceImage?.imageUrl || '';
               const isSelected = result.selectedCandidateName === candidate.name;
@@ -2840,7 +2904,7 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                       ) : (
                         <Search size={18} />
                       )}
-                      <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '参考图') : '待补图'}</span>
+                      <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '可信参考') : '待确认'}</span>
                     </div>
                     <div className="candidate-card__content">
                       <strong>
@@ -2855,6 +2919,9 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                           图片：{referenceImage.source}
                           {referenceImage.license ? ` · ${referenceImage.license}` : ''}
                         </small>
+                      )}
+                      {!referenceImage && hiddenReferenceCount > 0 && (
+                        <small className="candidate-card__source">已隐藏未确认匹配的参考图</small>
                       )}
                     </div>
                     <em>{candidate.confidence}%</em>
@@ -2880,7 +2947,13 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
                         <BookOpen size={13} />
                         {candidate.group || result.group || result.category || '待确认类群'}
                       </span>
-                      <span>{references.length ? `${references.length} 张参考图` : '等待补图'}</span>
+                      <span>
+                        {references.length
+                          ? `${references.length} 张可信参考图`
+                          : hiddenReferenceCount
+                            ? '参考图待确认'
+                            : '暂无参考图'}
+                      </span>
                     </div>
                     <div className="candidate-card__links" aria-label={`${candidate.name} 深入资料链接`}>
                       <a className="candidate-card__link" href={detailUrl} target="_blank" rel="noreferrer">
