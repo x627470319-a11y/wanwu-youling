@@ -723,7 +723,7 @@ function getFilteredCandidates(result) {
     .sort((a, b) => Number(b.confidence || 0) - Number(a.confidence || 0))
     .forEach(addCandidate);
 
-  return candidates.slice(0, 4);
+  return candidates;
 }
 
 function createCandidateSpeciesId(candidate) {
@@ -742,8 +742,43 @@ function getInlineCandidateReference(candidate, result) {
     imageUrl,
     thumbnailUrl: imageUrl,
     source: candidate?.isPrimaryResult ? '首选结果参考图' : '候选结果参考图',
+    pageUrl: candidate?.baikeUrl || (candidate?.isPrimaryResult ? result?.baikeUrl : '') || '',
     license: '',
   };
+}
+
+function getCandidateReferences(candidate, result, referenceState) {
+  const references = [
+    getInlineCandidateReference(candidate, result),
+    ...(Array.isArray(referenceState?.images) ? referenceState.images : []),
+  ].filter(Boolean);
+  const seen = new Set();
+
+  return references.filter((item) => {
+    const key = item.imageUrl || item.thumbnailUrl || item.pageUrl || item.title;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function getCandidateDetailUrl(candidate, referenceImage, result) {
+  const fallbackQuery = encodeURIComponent(candidate?.latin || candidate?.name || result?.speciesName || 'nature');
+  return (
+    candidate?.baikeUrl ||
+    referenceImage?.pageUrl ||
+    (candidate?.isPrimaryResult ? result?.baikeUrl : '') ||
+    `https://www.inaturalist.org/search?q=${fallbackQuery}`
+  );
+}
+
+function getCandidateLearningFact(candidate, result, referenceImage) {
+  if (candidate?.reason) return candidate.reason;
+  if (candidate?.isPrimaryResult && result?.hint) return result.hint;
+  if (referenceImage?.title && referenceImage.title !== candidate?.name) {
+    return `参考图库中相近的资料名是「${referenceImage.title}」，可以继续对照照片细节。`;
+  }
+  return '先对照体形、颜色、斑纹和出现环境，再和家人一起确认。';
 }
 
 function applyCandidateSelection(result, candidate, referenceImage = null) {
@@ -2739,49 +2774,76 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
             <strong>待确认</strong>
           </div>
           <p>先对照 AI 首选结果和其他可能方向，结合参考图、地点和行为继续确认。</p>
+          <div className="candidate-guide-tip">
+            <Info size={16} />
+            <span>
+              <strong>小提示：这些卡片都可以点</strong>
+              <small>点候选卡可以设为本次结果，点「深入了解」会打开资料页继续学习。</small>
+            </span>
+          </div>
           <div className="candidate-list" aria-label="候选结果">
             {candidates.map((candidate) => {
               const referenceState = candidateReferences[getCandidateReferenceKey(candidate)];
-              const inlineReference = getInlineCandidateReference(candidate, result);
-              const referenceImage = inlineReference || referenceState?.images?.[0] || null;
+              const references = getCandidateReferences(candidate, result, referenceState);
+              const referenceImage = references[0] || null;
               const imageSrc = referenceImage?.thumbnailUrl || referenceImage?.imageUrl || '';
               const isSelected = result.selectedCandidateName === candidate.name;
+              const detailUrl = getCandidateDetailUrl(candidate, referenceImage, result);
+              const learningFact = getCandidateLearningFact(candidate, result, referenceImage);
 
               return (
-                <button
+                <article
                   className={`candidate-card ${isSelected ? 'candidate-card--selected' : ''} ${candidate.isPrimaryResult ? 'candidate-card--primary' : ''}`}
                   key={`${candidate.name}-${candidate.latin || ''}-${candidate.confidence}-${candidate.isPrimaryResult ? 'primary' : 'candidate'}`}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => onSelectCandidate(candidate, referenceImage)}
                 >
-                  <div className="candidate-card__media" aria-hidden="true">
-                    {referenceState?.status === 'loading' && !referenceImage ? (
-                      <Loader2 size={18} className="spin" />
-                    ) : referenceImage ? (
-                      <img src={imageSrc} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                    ) : (
-                      <Search size={18} />
-                    )}
-                    <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '参考图') : '待补图'}</span>
+                  <button
+                    className="candidate-card__select"
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectCandidate(candidate, referenceImage)}
+                  >
+                    <div className="candidate-card__media" aria-hidden="true">
+                      {referenceState?.status === 'loading' && !referenceImage ? (
+                        <Loader2 size={18} className="spin" />
+                      ) : referenceImage ? (
+                        <img src={imageSrc} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <Search size={18} />
+                      )}
+                      <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '参考图') : '待补图'}</span>
+                    </div>
+                    <div className="candidate-card__content">
+                      <strong>
+                        {candidate.name}
+                        {candidate.isPrimaryResult && !isSelected && <span>AI 首选</span>}
+                        {isSelected && <span>已选作本次结果</span>}
+                      </strong>
+                      {candidate.latin && <small>{candidate.latin}</small>}
+                      <p>{learningFact}</p>
+                      {referenceImage && (
+                        <small className="candidate-card__source">
+                          图片：{referenceImage.source}
+                          {referenceImage.license ? ` · ${referenceImage.license}` : ''}
+                        </small>
+                      )}
+                    </div>
+                    <em>{candidate.confidence}%</em>
+                  </button>
+                  <div className="candidate-card__learn">
+                    <div className="candidate-card__facts">
+                      <span>
+                        <BookOpen size={13} />
+                        资料
+                      </span>
+                      <span>{candidate.group || result.group || result.category || '待确认类群'}</span>
+                      <span>{references.length ? `${references.length} 张参考图` : '等待补图'}</span>
+                    </div>
+                    <a className="candidate-card__link" href={detailUrl} target="_blank" rel="noreferrer">
+                      深入了解
+                      <ChevronRight size={15} />
+                    </a>
                   </div>
-                  <div className="candidate-card__content">
-                    <strong>
-                      {candidate.name}
-                      {candidate.isPrimaryResult && !isSelected && <span>AI 首选</span>}
-                      {isSelected && <span>已选作本次结果</span>}
-                    </strong>
-                    {candidate.latin && <small>{candidate.latin}</small>}
-                    {candidate.reason && <p>{candidate.reason}</p>}
-                    {referenceImage && (
-                      <small className="candidate-card__source">
-                        来源：{referenceImage.source}
-                        {referenceImage.license ? ` · ${referenceImage.license}` : ''}
-                      </small>
-                    )}
-                  </div>
-                  <em>{candidate.confidence}%</em>
-                </button>
+                </article>
               );
             })}
           </div>
