@@ -33,6 +33,7 @@ import {
   Settings,
   ShieldCheck,
   Share2,
+  Smartphone,
   Sparkles,
   Star,
   Sun,
@@ -119,6 +120,14 @@ const identifyTargetOptions = [
   { value: 'deepseek', label: 'DeepSeek', hint: '文本复核' },
 ];
 
+const parentReviewTargets = new Set(['insect', 'plant', 'precise', 'qwen']);
+const parentReviewLabels = {
+  insect: { label: '动物复核', hint: '昆虫、鸟和小动物' },
+  plant: { label: '植物复核', hint: '花、叶、果实和树木' },
+  precise: { label: '细节复核', hint: '适合相似昆虫' },
+  qwen: { label: '视觉复核', hint: '适合幼虫和复杂照片' },
+};
+
 const roleLabels = {
   guest: '游客',
   free: '普通会员',
@@ -191,7 +200,7 @@ function getAdminUserQuotaTone(user) {
 const defaultDraft = {
   scene: 'nearby',
   identifyTarget: 'auto',
-  safeObservation: true,
+  safeObservation: false,
   note: '',
   imageDataUrl: '',
   fileName: '',
@@ -556,6 +565,20 @@ function getTrustProfile(confidence = 0) {
   if (confidence >= 82) return { label: '高度可信', tone: 'high', copy: '特征比较清晰，适合先收录后继续观察。' };
   if (confidence >= 58) return { label: '中等可信', tone: 'mid', copy: '建议再补充角度、地点或行为线索。' };
   return { label: '需要确认', tone: 'low', copy: '这次线索不足，先作为待确认记录。' };
+}
+
+function getCandidateConfidenceLabel(confidence = 0) {
+  if (confidence >= 70) return '较接近';
+  if (confidence >= 45) return '有可能';
+  return '仅供参考';
+}
+
+function getFriendlyIdentifyError(error) {
+  const message = `${error?.message || ''}`;
+  if (/超时|timeout/i.test(message)) return '识别等待太久了。照片已保留，请检查网络后再试。';
+  if (/API_KEY|接口权限|没有.*权限|缺少.*KEY/i.test(message)) return '识别服务暂时不可用。照片已保留，请稍后再试。';
+  if (/非动物|非植物|主体|目标|继续尝试/.test(message)) return '照片里的主体不够清楚，可以换个角度或靠近一些再拍。';
+  return message || '这次没有认出来。照片已保留，可以换个角度再试。';
 }
 
 function getTaxonomyTags(result) {
@@ -2244,15 +2267,6 @@ function AuthView({ initialMode = 'login', onAuthenticated }) {
                 autoComplete="new-password"
               />
             </label>
-            <label>
-              <span>邀请码（可选）</span>
-              <input
-                value={registerForm.inviteCode}
-                onChange={(event) => setRegisterForm((current) => ({ ...current, inviteCode: event.target.value.toUpperCase() }))}
-                placeholder="有邀请码可获得更高额度"
-              />
-            </label>
-
             <div className="question-block">
               <strong>年龄段</strong>
               <OptionChips
@@ -2269,54 +2283,70 @@ function AuthView({ initialMode = 'login', onAuthenticated }) {
                 onChange={(usageMode) => setRegisterForm((current) => ({ ...current, usageMode }))}
               />
             </div>
-            <div className="question-block">
-              <strong>最想观察</strong>
-              <OptionChips
-                options={interestOptions}
-                value={registerForm.interests}
-                multi
-                onChange={(interests) => setRegisterForm((current) => ({ ...current, interests }))}
-              />
-            </div>
-            <div className="question-block">
-              <strong>常去场景</strong>
-              <OptionChips
-                options={placeOptions}
-                value={registerForm.places}
-                multi
-                onChange={(places) => setRegisterForm((current) => ({ ...current, places }))}
-              />
-            </div>
-            <div className="question-block">
-              <strong>喜欢玩法</strong>
-              <OptionChips
-                options={playStyleOptions}
-                value={registerForm.playStyles}
-                multi
-                onChange={(playStyles) => setRegisterForm((current) => ({ ...current, playStyles }))}
-              />
-            </div>
-            <div className="question-block">
-              <strong>自然观察经验</strong>
-              <OptionChips
-                options={experienceOptions}
-                value={registerForm.experience}
-                onChange={(experience) => setRegisterForm((current) => ({ ...current, experience }))}
-              />
-            </div>
+            <details className="profile-preferences">
+              <summary>
+                <span>兴趣偏好与邀请码</span>
+                <small>可选，帮助推荐更合适的内容</small>
+              </summary>
+              <div className="profile-preferences__body">
+                <label>
+                  <span>邀请码（可选）</span>
+                  <input
+                    value={registerForm.inviteCode}
+                    onChange={(event) => setRegisterForm((current) => ({ ...current, inviteCode: event.target.value.toUpperCase() }))}
+                    placeholder="有邀请码可获得更高额度"
+                  />
+                </label>
+                <div className="question-block">
+                  <strong>最想观察</strong>
+                  <OptionChips
+                    options={interestOptions}
+                    value={registerForm.interests}
+                    multi
+                    onChange={(interests) => setRegisterForm((current) => ({ ...current, interests }))}
+                  />
+                </div>
+                <div className="question-block">
+                  <strong>常去场景</strong>
+                  <OptionChips
+                    options={placeOptions}
+                    value={registerForm.places}
+                    multi
+                    onChange={(places) => setRegisterForm((current) => ({ ...current, places }))}
+                  />
+                </div>
+                <div className="question-block">
+                  <strong>喜欢玩法</strong>
+                  <OptionChips
+                    options={playStyleOptions}
+                    value={registerForm.playStyles}
+                    multi
+                    onChange={(playStyles) => setRegisterForm((current) => ({ ...current, playStyles }))}
+                  />
+                </div>
+                <div className="question-block">
+                  <strong>自然观察经验</strong>
+                  <OptionChips
+                    options={experienceOptions}
+                    value={registerForm.experience}
+                    onChange={(experience) => setRegisterForm((current) => ({ ...current, experience }))}
+                  />
+                </div>
+              </div>
+            </details>
             <label className="safety-consent">
               <input
                 type="checkbox"
                 checked={registerForm.safetyConfirmed}
                 onChange={(event) => setRegisterForm((current) => ({ ...current, safetyConfirmed: event.target.checked }))}
               />
-              <span>我会保持距离观察，不触碰、不惊扰、不采摘不认识的生物。</span>
+              <span>我已了解：孩子应在家长陪同下使用；观察时保持距离，不触碰、不惊扰。</span>
             </label>
             <button className="save-action" type="submit" disabled={isSubmitting}>
               {isSubmitting ? <Loader2 className="spin" size={18} /> : <Sparkles size={18} />}
               开启自然观察
             </button>
-            <p className="auth-footnote">年龄和兴趣只用于推荐图鉴、任务和内容难度。默认不公开真实姓名和精确位置。</p>
+            <p className="auth-footnote">只收集年龄段，不需要真实姓名、学校或精确位置。已注册图鉴会同步云端，识别历史暂时保存在当前设备。</p>
           </form>
         )}
       </main>
@@ -2743,21 +2773,26 @@ function ResearchStars({ count = 0 }) {
   );
 }
 
-function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelectCandidate, resultRef }) {
+function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset, onSelectCandidate, resultRef }) {
   const headline = getResultHeadline(result, records);
   const trust = getTrustProfile(result.confidence);
   const safety = getSafetyProfile(result);
   const SafetyIcon = safety.icon;
   const taxonomyTags = getTaxonomyTags(result);
   const evidence = getVisualEvidence(result);
-  const candidates = getFilteredCandidates(result);
+  const candidates = getFilteredCandidates(result).slice(0, 3);
   const candidateSignature = candidates
     .map((candidate) => `${getCandidateReferenceKey(candidate)}|${candidate.imageUrl || ''}|${candidate.isPrimaryResult ? 'primary' : 'candidate'}`)
     .join('@@');
   const [candidateReferences, setCandidateReferences] = useState({});
+  const [showCandidates, setShowCandidates] = useState(() => trust.tone !== 'high');
   const isKnown = hasObservedSpecies(records, result);
   const atlasNo = getAtlasNumber(result, records);
   const confirmation = getConfirmationPrompt(result);
+
+  useEffect(() => {
+    setShowCandidates(trust.tone !== 'high');
+  }, [result.speciesId, result.speciesName, trust.tone]);
 
   useEffect(() => {
     if (!candidates.length) {
@@ -2803,6 +2838,9 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
       aria-label="识别结果"
     >
       <div className="identify-hero">
+        <button className="identify-result__close" type="button" onClick={onReset} aria-label="关闭识别结果" title="关闭识别结果">
+          <X size={19} />
+        </button>
         <div className="identify-hero__photo">
           {draft.imageDataUrl ? (
             <img className="identify-hero__image" src={draft.imageDataUrl} alt={`${result.speciesName} 观察照片`} />
@@ -2844,133 +2882,115 @@ function IdentifyResultPanel({ result, draft, records, onSave, onReset, onSelect
             <span>{result.notice}</span>
           </div>
         )}
-        {result.engineLabel && (
+        {authUser?.role === 'admin' && result.engineLabel && (
           <div className="result-engine-note">
             <Sparkles size={15} />
             <span>{result.engineLabel}</span>
             {result.engineNote && <small>{result.engineNote}</small>}
           </div>
         )}
+        <div className="result-history-note">
+          <CalendarDays size={15} />
+          <span>结果已保存在历史，暂时不确认也不会丢失。</span>
+        </div>
       </section>
 
       {candidates.length > 0 && (
-        <section className="candidate-panel" aria-label="可能种类">
-          <div className="section-title section-title--between">
+        <section className={`candidate-panel ${showCandidates ? 'candidate-panel--open' : ''}`} aria-label="可能种类">
+          <button
+            className="candidate-panel__toggle"
+            type="button"
+            aria-expanded={showCandidates}
+            onClick={() => setShowCandidates((current) => !current)}
+          >
             <span>
               <Search size={18} />
-              <h2>可能种类</h2>
+              <span>
+                <strong>对比其他可能</strong>
+                <small>{showCandidates ? '收起候选' : `${candidates.length} 个方向可供核对`}</small>
+              </span>
             </span>
-            <strong>待确认</strong>
-          </div>
-          <p>先对照 AI 首选结果和其他可能方向，结合参考图、地点和行为继续确认。</p>
-          <div className="candidate-guide-tip">
-            <Info size={16} />
-            <span>
-              <strong>小提示：这些卡片都可以点</strong>
-              <small>点候选卡可以设为本次结果，点「深入了解」会打开资料页继续学习。</small>
-            </span>
-          </div>
-          <div className="candidate-list" aria-label="候选结果">
-            {candidates.map((candidate) => {
-              const referenceState = candidateReferences[getCandidateReferenceKey(candidate)];
-              const rawReferences = getCandidateReferences(candidate, result, referenceState);
-              const references = getReliableCandidateReferences(candidate, result, referenceState);
-              const hiddenReferenceCount = Math.max(0, rawReferences.length - references.length);
-              const referenceImage = references[0] || null;
-              const imageSrc = referenceImage?.thumbnailUrl || referenceImage?.imageUrl || '';
-              const isSelected = result.selectedCandidateName === candidate.name;
-              const detailUrl = getCandidateDetailUrl(candidate, referenceImage, result);
-              const learningFact = getCandidateLearningFact(candidate, result, referenceImage);
-              const learningLinks = getCandidateLearningLinks(candidate, result, references);
-              const referencePreviewImages = references.slice(0, 4);
-              const secondaryLinks = learningLinks.filter((link) => link.url !== detailUrl).slice(0, 2);
+            <ChevronRight size={18} />
+          </button>
+          {showCandidates && (
+            <div className="candidate-panel__body">
+              <p>照片相似不代表同一种。先看花纹、体型和出现地点，再选择最接近的结果。</p>
+              <div className="candidate-list" aria-label="候选结果">
+                {candidates.map((candidate) => {
+                  const referenceState = candidateReferences[getCandidateReferenceKey(candidate)];
+                  const rawReferences = getCandidateReferences(candidate, result, referenceState);
+                  const references = getReliableCandidateReferences(candidate, result, referenceState);
+                  const hiddenReferenceCount = Math.max(0, rawReferences.length - references.length);
+                  const referenceImage = references[0] || null;
+                  const imageSrc = referenceImage?.thumbnailUrl || referenceImage?.imageUrl || '';
+                  const isSelected = result.selectedCandidateName === candidate.name;
+                  const detailUrl = getCandidateDetailUrl(candidate, referenceImage, result);
+                  const learningFact = getCandidateLearningFact(candidate, result, referenceImage);
+                  const referencePreviewImages = references.slice(0, 2);
 
-              return (
-                <article
-                  className={`candidate-card ${isSelected ? 'candidate-card--selected' : ''} ${candidate.isPrimaryResult ? 'candidate-card--primary' : ''}`}
-                  key={`${candidate.name}-${candidate.latin || ''}-${candidate.confidence}-${candidate.isPrimaryResult ? 'primary' : 'candidate'}`}
-                >
-                  <button
-                    className="candidate-card__select"
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => onSelectCandidate(candidate, referenceImage)}
-                  >
-                    <div className="candidate-card__media" aria-hidden="true">
-                      {referenceState?.status === 'loading' && !referenceImage ? (
-                        <Loader2 size={18} className="spin" />
-                      ) : referenceImage ? (
-                        <img src={imageSrc} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                      ) : (
-                        <Search size={18} />
-                      )}
-                      <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '可信参考') : '待确认'}</span>
-                    </div>
-                    <div className="candidate-card__content">
-                      <strong>
-                        {candidate.name}
-                        {candidate.isPrimaryResult && !isSelected && <span>AI 首选</span>}
-                        {isSelected && <span>已选作本次结果</span>}
-                      </strong>
-                      {candidate.latin && <small>{candidate.latin}</small>}
-                      <p>{learningFact}</p>
-                      {referenceImage && (
-                        <small className="candidate-card__source">
-                          图片：{referenceImage.source}
-                          {referenceImage.license ? ` · ${referenceImage.license}` : ''}
-                        </small>
-                      )}
-                      {!referenceImage && hiddenReferenceCount > 0 && (
-                        <small className="candidate-card__source">已隐藏未确认匹配的参考图</small>
-                      )}
-                    </div>
-                    <em>{candidate.confidence}%</em>
-                  </button>
-                  {referencePreviewImages.length > 0 && (
-                    <div className="candidate-card__thumbs" aria-label={`${candidate.name} 更多参考图`}>
-                      {referencePreviewImages.map((item) => (
-                        <a
-                          href={item.pageUrl || detailUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          key={`${item.source}-${item.imageUrl || item.thumbnailUrl || item.pageUrl}`}
-                          aria-label={`打开${item.source}参考图`}
-                        >
-                          <img src={item.thumbnailUrl || item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  return (
+                    <article
+                      className={`candidate-card ${isSelected ? 'candidate-card--selected' : ''} ${candidate.isPrimaryResult ? 'candidate-card--primary' : ''}`}
+                      key={`${candidate.name}-${candidate.latin || ''}-${candidate.confidence}-${candidate.isPrimaryResult ? 'primary' : 'candidate'}`}
+                    >
+                      <button
+                        className="candidate-card__select"
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => onSelectCandidate(candidate, referenceImage)}
+                      >
+                        <div className="candidate-card__media" aria-hidden="true">
+                          {referenceState?.status === 'loading' && !referenceImage ? (
+                            <Loader2 size={18} className="spin" />
+                          ) : referenceImage ? (
+                            <img src={imageSrc} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                          ) : (
+                            <Search size={18} />
+                          )}
+                          <span>{referenceImage ? (candidate.isPrimaryResult ? '首选参考' : '可信参考') : '待确认'}</span>
+                        </div>
+                        <div className="candidate-card__content">
+                          <strong>
+                            {candidate.name}
+                            {candidate.isPrimaryResult && !isSelected && <span>AI 首选</span>}
+                            {isSelected && <span>已选择</span>}
+                          </strong>
+                          {candidate.latin && <small>{candidate.latin}</small>}
+                          <p>{learningFact}</p>
+                          {referenceImage && <small className="candidate-card__source">图片：{referenceImage.source}</small>}
+                          {!referenceImage && hiddenReferenceCount > 0 && (
+                            <small className="candidate-card__source">未找到可靠匹配图，已隐藏</small>
+                          )}
+                        </div>
+                        <em>{getCandidateConfidenceLabel(candidate.confidence)}</em>
+                      </button>
+                      <div className="candidate-card__support">
+                        {referencePreviewImages.length > 0 && (
+                          <div className="candidate-card__thumbs" aria-label={`${candidate.name} 更多参考图`}>
+                            {referencePreviewImages.map((item) => (
+                              <a
+                                href={item.pageUrl || detailUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                key={`${item.source}-${item.imageUrl || item.thumbnailUrl || item.pageUrl}`}
+                                aria-label={`打开${item.source}参考图`}
+                              >
+                                <img src={item.thumbnailUrl || item.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                        <a className="candidate-card__learn" href={detailUrl} target="_blank" rel="noreferrer">
+                          查看资料
+                          <ChevronRight size={14} />
                         </a>
-                      ))}
-                    </div>
-                  )}
-                  <div className="candidate-card__footer">
-                    <div className="candidate-card__meta-row">
-                      <span>
-                        <BookOpen size={13} />
-                        {candidate.group || result.group || result.category || '待确认类群'}
-                      </span>
-                      <span>
-                        {references.length
-                          ? `${references.length} 张可信参考图`
-                          : hiddenReferenceCount
-                            ? '参考图待确认'
-                            : '暂无参考图'}
-                      </span>
-                    </div>
-                    <div className="candidate-card__links" aria-label={`${candidate.name} 深入资料链接`}>
-                      <a className="candidate-card__link" href={detailUrl} target="_blank" rel="noreferrer">
-                        深入了解
-                        <ChevronRight size={15} />
-                      </a>
-                      {secondaryLinks.map((link) => (
-                        <a className="candidate-card__mini-link" href={link.url} target="_blank" rel="noreferrer" key={`${link.label}-${link.url}`}>
-                          {link.label}
-                        </a>
-                      ))}
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -3068,6 +3088,20 @@ function CollectionSupplementModal({ result, draft, setDraft, status = 'confirme
           </div>
         </div>
         <ObservationSupplement draft={draft} setDraft={setDraft} compact />
+        <label className="safe-observation-toggle">
+          <input
+            type="checkbox"
+            checked={Boolean(draft.safeObservation)}
+            onChange={(event) => setDraft((current) => ({ ...current, safeObservation: event.target.checked }))}
+          />
+          <span className="safe-observation-toggle__track" aria-hidden="true">
+            <span />
+          </span>
+          <span>
+            <strong>本次我保持了距离</strong>
+            <small>没有触碰、追赶或惊扰它，确认后才计入安全观察。</small>
+          </span>
+        </label>
         <div className="collect-modal__actions">
           <button className="secondary-action" onClick={onClose}>
             先不收录
@@ -3110,7 +3144,7 @@ function CollectionAnimation({ notice }) {
           </span>
           <span>
             <ShieldCheck size={15} />
-            安全观察 {notice.safeObservationCount}
+            {notice.record.safeObservation ? `安全观察 ${notice.safeObservationCount}` : '安全观察待补充'}
           </span>
           <span>
             <HabitatIcon size={15} />
@@ -3153,6 +3187,13 @@ function CaptureView({
   const imageQueue = getDraftImageQueue(draft);
   const queuedCount = imageQueue.length;
   const quotaExhausted = quota?.limit !== null && quota?.remaining <= 0;
+  const reviewOptions = (authUser?.role === 'admin'
+    ? identifyTargetOptions.filter((option) => option.value !== 'auto')
+    : identifyTargetOptions.filter((option) => parentReviewTargets.has(option.value)))
+    .map((option) => ({ ...option, ...(parentReviewLabels[option.value] || {}) }));
+  const activeReviewOption = draft.identifyTarget === 'auto'
+    ? null
+    : reviewOptions.find((option) => option.value === draft.identifyTarget);
   const identifyLabel = !draft.imageDataUrl
     ? '先选择照片'
     : isPreparingPhoto
@@ -3222,6 +3263,7 @@ function CaptureView({
           result={result}
           draft={draft}
           records={records}
+          authUser={authUser}
           onSave={onSave}
           onSelectCandidate={onSelectCandidate}
           onReset={() => {
@@ -3322,29 +3364,43 @@ function CaptureView({
         )}
       </section>
 
-      <section className="identify-router-panel" aria-label="识别接口选择">
-        <div className="section-title section-title--between">
-          <span>
-            <Sparkles size={18} />
-            <h2>识别对象</h2>
+      <section className="identify-router-panel" aria-label="识别方式">
+        <div className="auto-identify-summary">
+          <span className="auto-identify-summary__icon">
+            <Sparkles size={19} />
           </span>
-          <strong>{identifyTargetOptions.find((item) => item.value === draft.identifyTarget)?.hint || '自动'}</strong>
-        </div>
-        <div className="identify-target-grid">
-          {identifyTargetOptions.map((option) => (
+          <span>
+            <strong>{activeReviewOption ? activeReviewOption.label : '自动识别'}</strong>
+            <small>{activeReviewOption ? activeReviewOption.hint : '系统会根据照片自动选择合适的识别方式'}</small>
+          </span>
+          {activeReviewOption && (
             <button
               type="button"
-              key={option.value}
-              className={draft.identifyTarget === option.value ? 'active' : ''}
-              onClick={() => setDraft((current) => ({ ...current, identifyTarget: option.value }))}
+              onClick={() => setDraft((current) => ({ ...current, identifyTarget: 'auto' }))}
               disabled={isIdentifying || isPreparingPhoto}
             >
-              <span>{option.label}</span>
-              <small>{option.hint}</small>
+              恢复自动
             </button>
-          ))}
+          )}
         </div>
-        <p className="identify-router-note">千问会直接看图识别；检测类接口只看主体位置；“精确”和“搜索增强”会调用识万物能力；DeepSeek 会基于百度候选做文本复核。</p>
+        <details className="parent-review-details">
+          <summary>{authUser?.role === 'admin' ? '管理员识别工具' : '家长复核'}</summary>
+          <p>{authUser?.role === 'admin' ? '用于测试不同识别服务，普通用户不会看到这些技术选项。' : '只有自动结果不确定时才需要选择，孩子可以一直使用自动识别。'}</p>
+          <div className="identify-target-grid identify-target-grid--review">
+            {reviewOptions.map((option) => (
+              <button
+                type="button"
+                key={option.value}
+                className={draft.identifyTarget === option.value ? 'active' : ''}
+                onClick={() => setDraft((current) => ({ ...current, identifyTarget: option.value }))}
+                disabled={isIdentifying || isPreparingPhoto}
+              >
+                <span>{option.label}</span>
+                <small>{option.hint}</small>
+              </button>
+            ))}
+          </div>
+        </details>
       </section>
 
       {!result && <TodayTaskPanel tasks={todayTasks} />}
@@ -3921,7 +3977,10 @@ function IdentifyHistoryCard({ entry, onOpen }) {
   const trust = getTrustProfile(result.confidence);
   const status = getHistoryStatusProfile(entry);
   const candidates = getFilteredCandidates(result).slice(0, 2);
-  const targetLabel = identifyTargetOptions.find((option) => option.value === entry.identifyTarget)?.label || entry.identifyTarget || '自动';
+  const targetLabel = parentReviewLabels[entry.identifyTarget]?.label
+    || identifyTargetOptions.find((option) => option.value === entry.identifyTarget)?.label
+    || entry.identifyTarget
+    || '自动';
 
   return (
     <article className={`history-card history-card--${status.tone}`}>
@@ -4110,9 +4169,10 @@ function GrowthView({ growth }) {
   );
 }
 
-function SettingsView({ records, onReset, onToast }) {
+function SettingsView({ records, authUser, cloudSync, onReset, onToast }) {
   const exportRecords = useMemo(() => getRecentAtlasRecords(records), [records]);
   const exportDate = new Date().toISOString().slice(0, 10);
+  const isRegistered = authUser?.kind === 'user';
 
   function exportAtlasWord() {
     const html = buildAtlasExportHtml(exportRecords, records);
@@ -4138,7 +4198,7 @@ function SettingsView({ records, onReset, onToast }) {
     <main className="screen settings-screen">
       <div className="screen-heading">
         <h2>设置</h2>
-        <p>第一版先把记录保存在本机，后续可以接云端 AI、NAS 和百度网盘备份。</p>
+        <p>查看识别额度、数据保存方式和手机使用说明。</p>
       </div>
 
       <section className="settings-list">
@@ -4146,21 +4206,32 @@ function SettingsView({ records, onReset, onToast }) {
           <Cloud size={22} />
           <div>
             <strong>云端 AI</strong>
-            <span>当前通过 /api/identify 识别动物和植物；没有配置百度 Key 时会自动回退演示结果。</span>
+            <span>默认自动选择识别方式。结果不确定时，可以在观察页展开“家长复核”。</span>
           </div>
         </div>
         <div className="settings-row">
           <UploadCloud size={22} />
           <div>
-            <strong>NAS 同步</strong>
-            <span>已预留数据结构，下一步可添加家庭 NAS 上传任务。</span>
+            <strong>数据保存</strong>
+            <span>
+              {isRegistered
+                ? `${cloudSync?.message || '图鉴云同步已开启'}。识别历史暂时只保存在当前设备，最多保留 30 条。`
+                : '游客的照片、图鉴和识别历史只保存在当前设备，清理浏览器数据后可能丢失。'}
+            </span>
+          </div>
+        </div>
+        <div className="settings-row">
+          <Smartphone size={22} />
+          <div>
+            <strong>添加到手机桌面</strong>
+            <span>在手机浏览器菜单中选择“添加到主屏幕”，下次可以像 App 一样直接打开。</span>
           </div>
         </div>
         <div className="settings-row">
           <MapPin size={22} />
           <div>
             <strong>隐私</strong>
-            <span>默认不读取精确定位，建议只记录“家附近 / 公园 / 夜间”。</span>
+            <span>默认不公开真实姓名、学校和精确位置；地点只保存为“家附近 / 公园 / 夜间”等模糊场景。</span>
           </div>
         </div>
       </section>
@@ -5342,7 +5413,7 @@ export default function App() {
           if (aiResult.quota) setAuth((current) => ({ ...current, quota: aiResult.quota }));
         } catch (error) {
           failedCount += 1;
-          setToast(error.message || '识别失败');
+          setToast(getFriendlyIdentifyError(error));
           if (['AUTH_REQUIRED', 'QUOTA_EXCEEDED', 'DAILY_LIMIT_EXCEEDED', 'DAILY_BUDGET_EXCEEDED'].includes(error?.code)) {
             setQuotaNotice(true);
             if (error.quota) setAuth((current) => ({ ...current, quota: error.quota }));
@@ -5357,7 +5428,7 @@ export default function App() {
         setToast('识别结果已先保存到历史，确认后再点亮图鉴。');
       }
     } catch (error) {
-      setToast(error.message || '识别失败');
+      setToast(getFriendlyIdentifyError(error));
       if (['AUTH_REQUIRED', 'QUOTA_EXCEEDED', 'DAILY_LIMIT_EXCEEDED', 'DAILY_BUDGET_EXCEEDED'].includes(error?.code)) {
         setQuotaNotice(true);
         if (error.quota) setAuth((current) => ({ ...current, quota: error.quota }));
@@ -5398,7 +5469,7 @@ export default function App() {
       group: result.group,
       confidence: result.confidence,
       identificationStatus: collectionStatus,
-      safeObservation: true,
+      safeObservation: Boolean(draft.safeObservation),
       scene: draft.scene,
       identifyTarget: draft.identifyTarget,
       note: draft.note,
@@ -5679,10 +5750,19 @@ export default function App() {
           />
         )}
         {activeTab === 'growth' && <GrowthView growth={growth} />}
-        {activeTab === 'settings' && <SettingsView records={records} onReset={handleReset} onToast={setToast} />}
+        {activeTab === 'settings' && (
+          <SettingsView
+            records={records}
+            authUser={auth.user}
+            cloudSync={cloudSync}
+            onReset={handleReset}
+            onToast={setToast}
+          />
+        )}
 
-        <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
       </div>
+
+      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
 
       {toast && (
         <div className="toast" role="status">
