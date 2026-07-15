@@ -139,6 +139,13 @@ location /wanwu-youling/ {
 
 第一版支持昵称密码注册、游客体验、会员等级配额和后台邀请码。数据默认保存在服务端 SQLite：
 
+- 游客：累计 5 次
+- 普通会员：每日 10 次
+- Plus 会员：每日 50 次
+- Pro 会员：每日 200 次
+- 特权账户：每日 1000 次，不包含后台管理权限
+- 管理员：不限次数
+
 ```bash
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD=你的后台密码

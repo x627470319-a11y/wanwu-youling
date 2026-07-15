@@ -133,6 +133,7 @@ const roleLabels = {
   free: '普通会员',
   plus: 'Plus 会员',
   pro: 'Pro 会员',
+  privileged: '特权账户',
   admin: '管理员',
 };
 
@@ -141,6 +142,7 @@ const roleQuotaLabels = {
   free: '每日 10 次',
   plus: '每日 50 次',
   pro: '每日 200 次',
+  privileged: '每日 1000 次',
   admin: '不限制',
 };
 
@@ -4379,7 +4381,7 @@ function AdminSummary({ summary }) {
         <div>
           <span>注册会员</span>
           <strong>{summary.users.enabled}/{summary.users.total}</strong>
-          <small>Plus {summary.users.plus} / Pro {summary.users.pro}</small>
+          <small>Plus {summary.users.plus} / Pro {summary.users.pro} / 特权 {summary.users.privileged || 0}</small>
         </div>
       </article>
       <article className="admin-summary-card admin-summary-card--gold">
@@ -4414,6 +4416,7 @@ function AdminOperations({ summary }) {
     { role: 'free', count: summary.users?.free || 0 },
     { role: 'plus', count: summary.users?.plus || 0 },
     { role: 'pro', count: summary.users?.pro || 0 },
+    { role: 'privileged', count: summary.users?.privileged || 0 },
     { role: 'admin', count: summary.users?.admin || 0 },
   ];
   const identifyPercent = budget.dailyIdentifyLimit
@@ -4948,6 +4951,7 @@ function AdminDashboard() {
                         <option value="free">free</option>
                         <option value="plus">plus</option>
                         <option value="pro">pro</option>
+                        <option value="privileged">特权账户</option>
                         <option value="admin">admin</option>
                       </select>
                       <button
@@ -4992,6 +4996,7 @@ function AdminDashboard() {
               >
                 <option value="plus">Plus：每日 50 次</option>
                 <option value="pro">Pro：每日 200 次</option>
+                <option value="privileged">特权账户：每日 1000 次</option>
               </select>
               <input
                 type="number"

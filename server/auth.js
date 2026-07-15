@@ -22,11 +22,12 @@ const roleLimits = {
   free: 10,
   plus: 50,
   pro: 200,
+  privileged: 1000,
   admin: null,
 };
 
-const validRoles = new Set(['free', 'plus', 'pro', 'admin']);
-const inviteRoles = new Set(['plus', 'pro']);
+const validRoles = new Set(['free', 'plus', 'pro', 'privileged', 'admin']);
+const inviteRoles = new Set(['plus', 'pro', 'privileged']);
 
 fs.mkdirSync(dataDir, { recursive: true });
 fs.mkdirSync(backupDir, { recursive: true });
@@ -751,6 +752,7 @@ export function getAdminSummary() {
        SUM(CASE WHEN role = 'free' THEN 1 ELSE 0 END) AS free_count,
        SUM(CASE WHEN role = 'plus' THEN 1 ELSE 0 END) AS plus_count,
        SUM(CASE WHEN role = 'pro' THEN 1 ELSE 0 END) AS pro_count,
+       SUM(CASE WHEN role = 'privileged' THEN 1 ELSE 0 END) AS privileged_count,
        SUM(CASE WHEN role = 'admin' THEN 1 ELSE 0 END) AS admin_count
      FROM users`,
   ).get();
@@ -763,7 +765,8 @@ export function getAdminSummary() {
        SUM(CASE WHEN used_count >= max_uses THEN 1 ELSE 0 END) AS exhausted,
        SUM(CASE WHEN expires_at IS NOT NULL AND expires_at <= ? THEN 1 ELSE 0 END) AS expired,
        SUM(CASE WHEN role = 'plus' THEN 1 ELSE 0 END) AS plus_count,
-       SUM(CASE WHEN role = 'pro' THEN 1 ELSE 0 END) AS pro_count
+       SUM(CASE WHEN role = 'pro' THEN 1 ELSE 0 END) AS pro_count,
+       SUM(CASE WHEN role = 'privileged' THEN 1 ELSE 0 END) AS privileged_count
      FROM invite_codes`,
   ).get(nowIso(), nowIso());
   const expiringInvites = db.prepare(
@@ -844,6 +847,7 @@ export function getAdminSummary() {
       free: Number(userStats.free_count || 0),
       plus: Number(userStats.plus_count || 0),
       pro: Number(userStats.pro_count || 0),
+      privileged: Number(userStats.privileged_count || 0),
       admin: Number(userStats.admin_count || 0),
     },
     today: {
@@ -868,6 +872,7 @@ export function getAdminSummary() {
       expired: Number(inviteStats.expired || 0),
       plus: Number(inviteStats.plus_count || 0),
       pro: Number(inviteStats.pro_count || 0),
+      privileged: Number(inviteStats.privileged_count || 0),
       expiringSoon: expiringInvites.map((row) => ({
         code: row.code,
         role: row.role,
