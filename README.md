@@ -76,7 +76,7 @@ DEEPSEEK_MODEL=deepseek-chat
 ```bash
 QWEN_API_KEY=你的千问 Key
 QWEN_API_HOST=控制台创建 Key 后显示的 API Host
-QWEN_MODEL=qwen3-vl-plus
+QWEN_MODEL=qwen3.7-plus
 QWEN_MAX_TOKENS=1000
 QWEN_ENABLE_THINKING=false
 ```

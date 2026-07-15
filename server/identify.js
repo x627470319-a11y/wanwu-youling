@@ -14,12 +14,12 @@ const COMBINATION_ENDPOINT = 'https://aip.baidubce.com/api/v1/solution/direct/im
 const TOKEN_ENDPOINT = 'https://aip.baidubce.com/oauth/2.0/token';
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 const QWEN_BASE_URL = 'https://dashscope.aliyuncs.com/compatible-mode/v1';
-const QWEN_DEFAULT_MODEL = 'qwen3-vl-plus';
+const QWEN_DEFAULT_MODEL = 'qwen3.7-plus';
 
 const targetProfiles = {
   auto: {
-    label: '自动路由',
-    copy: '组合接口会同时看动物、植物和通用物体，适合不确定目标时使用。',
+    label: '自动识别',
+    copy: '使用旗舰视觉模型自动判断生物类别和可能物种，无需手动选择环境。',
   },
   insect: {
     label: '昆虫/动物接口',
@@ -58,8 +58,8 @@ const targetProfiles = {
     copy: '用图像内容理解生成自然观察描述，适合识别结果不稳定时补充线索。',
   },
   qwen: {
-    label: '千问 Qwen-VL',
-    copy: '使用阿里千问视觉模型直接看图识别，适合昆虫、幼虫和复杂自然照片复核。',
+    label: '千问旗舰视觉',
+    copy: '使用千问旗舰视觉模型直接看图识别，适合昆虫、幼虫和复杂自然照片。',
   },
   deepseek: {
     label: 'DeepSeek复核',
@@ -722,6 +722,8 @@ async function identifyWithQwenVision({ imageDataUrl, fileName = '', scene = '' 
     'confidence 为 0-100。幼虫、蛹、相似物种或照片不清晰时，不要编造具体种名；主名称可以写“待确认幼虫”“某类蛾幼虫”，但 candidates 必须给出可能的科、属或物种方向。',
     '如果看到幼虫，请优先判断可能属于哪类鳞翅目幼虫，例如凤蝶科、尺蛾科、夜蛾科、舟蛾科等；能判断物种再给物种，不能判断就给科/属级方向。',
     '候选项 confidence 不确定时不要超过 65；候选 reason 要说明依据和不确定原因。',
+    'intro、fact、hint、safety 每项不超过 60 个汉字；visualEvidence 只写 3 条，每条不超过 35 个汉字；candidate reason 不超过 45 个汉字。',
+    '请直接从照片推断环境和主体，不要求儿童补充地点、季节或场景；无法看清时诚实降低识别层级。',
     '面向儿童自然观察，文案使用“发现、观察、记录、收录、研究”，强调保持距离、不触碰、不惊扰。',
     'visualEvidence 写 3-4 条你从图片中看到的判断依据，如身体形态、花纹、足、翅、叶片或寄主植物线索。',
     fileName ? `照片文件名：${fileName}` : '',
@@ -749,6 +751,7 @@ async function identifyWithQwenVision({ imageDataUrl, fileName = '', scene = '' 
     ],
     max_tokens: Number.isFinite(maxTokens) && maxTokens > 0 ? maxTokens : 1000,
     temperature: Number(process.env.QWEN_TEMPERATURE || process.env.DASHSCOPE_TEMPERATURE || 0.1),
+    response_format: { type: 'json_object' },
     stream: false,
   };
 
@@ -1480,6 +1483,17 @@ async function identifyWithBaiduSequential(payload) {
 }
 
 export async function identifyWithBaidu(payload) {
+  const target = normalizeTarget(payload.identifyTarget || payload.target || process.env.BAIDU_DEFAULT_TARGET || 'auto');
+  const qwenConfigured = Boolean(process.env.QWEN_API_KEY || process.env.DASHSCOPE_API_KEY);
+
+  if (target === 'auto' && qwenConfigured) {
+    try {
+      return attachEngineInfo(await identifyWithQwenVision(payload), 'auto', 'qwen-auto');
+    } catch (error) {
+      if (error?.code === 'IMAGE_REQUIRED') throw error;
+    }
+  }
+
   const routedResult = await identifyWithBaiduTarget(payload);
   if (routedResult) return routedResult;
 

@@ -1,5 +1,3 @@
-import { speciesCatalog } from './data';
-
 const imageFileNamePattern = /\.(jpe?g|png|webp|gif|heic|heif)$/i;
 const maxUploadDataUrlLength = 5.4 * 1024 * 1024;
 
@@ -40,81 +38,44 @@ async function shouldUseAiEndpoint(endpoint) {
   }
 }
 
-function pickMockSpecies(seedText = '') {
-  const normalized = seedText.toLowerCase();
-  const directMatch = speciesCatalog.find((species) => {
-    const source = `${species.name} ${species.latin} ${species.category}`.toLowerCase();
-    return normalized && source.includes(normalized);
-  });
-
-  if (directMatch) return directMatch;
-
-  const index = Math.floor(Math.random() * speciesCatalog.length);
-  return speciesCatalog[index];
-}
-
 export async function identifyObservation({ imageDataUrl, fileName, scene, identifyTarget }) {
   const endpoint = import.meta.env.VITE_AI_ENDPOINT || getDefaultApiEndpoint('identify');
   const canUseEndpoint = await shouldUseAiEndpoint(endpoint);
-  let fallbackNotice = canUseEndpoint
-    ? '云端识别暂时不可用，先显示一条演示结果。'
-    : '未配置云端识别，当前使用演示结果。';
-
-  if (canUseEndpoint && imageDataUrl) {
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          imageDataUrl,
-          fileName: fileName || 'observation.jpg',
-          scene: scene || 'nearby',
-          identifyTarget: identifyTarget || 'auto',
-        }),
-      });
-
-      if (!response.ok) {
-        const errorPayload = await response.json().catch(() => ({}));
-        const error = new Error(errorPayload.message || `AI endpoint returned ${response.status}`);
-        error.code = errorPayload.error;
-        error.status = response.status;
-        error.quota = errorPayload.quota;
-        throw error;
-      }
-      return response.json();
-    } catch (error) {
-      if (['AUTH_REQUIRED', 'QUOTA_EXCEEDED', 'USER_DISABLED'].includes(error?.code)) throw error;
-      console.warn('AI endpoint failed, using mock result', error);
-      fallbackNotice = error?.message
-        ? `云端识别暂时不可用：${error.message}。先显示一条演示结果。`
-        : fallbackNotice;
-    }
+  if (!imageDataUrl) {
+    const error = new Error('请先拍照或从相册选择照片。');
+    error.code = 'IMAGE_REQUIRED';
+    throw error;
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  const species = pickMockSpecies(fileName);
+  if (!canUseEndpoint) {
+    const error = new Error('云端识别服务暂时无法连接，请稍后再试。');
+    error.code = 'AI_UNAVAILABLE';
+    throw error;
+  }
 
-  return {
-    source: canUseEndpoint ? 'fallback-mock' : 'local-demo',
-    notice: fallbackNotice,
-    speciesId: species.id,
-    speciesName: species.name,
-    latin: species.latin,
-    category: species.category,
-    group: species.group,
-    confidence: species.confidence,
-    safety: species.safety,
-    intro: species.intro,
-    fact: species.fact,
-    hint: species.hint,
-    candidates: [
-      { name: species.name, confidence: species.confidence },
-      { name: species.group, confidence: Math.max(42, species.confidence - 18) },
-      { name: species.category, confidence: Math.max(24, species.confidence - 34) },
-    ],
-  };
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      imageDataUrl,
+      fileName: fileName || 'observation.jpg',
+      scene: scene || '',
+      identifyTarget: identifyTarget || 'auto',
+    }),
+  });
+
+  if (!response.ok) {
+    const errorPayload = await response.json().catch(() => ({}));
+    const error = new Error(errorPayload.message || `AI endpoint returned ${response.status}`);
+    error.code = errorPayload.error;
+    error.status = response.status;
+    error.quota = errorPayload.quota;
+    throw error;
+  }
+
+  return response.json();
 }
 
 export async function fetchReferenceImages({ name, latin, limit = 3 }) {
@@ -148,7 +109,7 @@ function drawImageToDataUrl(image, maxEdge, quality) {
   return canvas.toDataURL('image/jpeg', quality);
 }
 
-export async function compressImage(file, maxEdge = 1280, quality = 0.78) {
+export async function compressImage(file, maxEdge = 2048, quality = 0.88) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(reader.result);

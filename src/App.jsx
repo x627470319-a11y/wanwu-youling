@@ -120,7 +120,6 @@ const identifyTargetOptions = [
   { value: 'deepseek', label: 'DeepSeek', hint: '文本复核' },
 ];
 
-const parentReviewTargets = new Set(['insect', 'plant', 'precise', 'qwen']);
 const parentReviewLabels = {
   insect: { label: '动物复核', hint: '昆虫、鸟和小动物' },
   plant: { label: '植物复核', hint: '花、叶、果实和树木' },
@@ -3189,9 +3188,7 @@ function CaptureView({
   const imageQueue = getDraftImageQueue(draft);
   const queuedCount = imageQueue.length;
   const quotaExhausted = quota?.limit !== null && quota?.remaining <= 0;
-  const reviewOptions = (authUser?.role === 'admin'
-    ? identifyTargetOptions.filter((option) => option.value !== 'auto')
-    : identifyTargetOptions.filter((option) => parentReviewTargets.has(option.value)))
+  const reviewOptions = identifyTargetOptions.filter((option) => option.value !== 'auto')
     .map((option) => ({ ...option, ...(parentReviewLabels[option.value] || {}) }));
   const activeReviewOption = draft.identifyTarget === 'auto'
     ? null
@@ -3366,7 +3363,7 @@ function CaptureView({
         )}
       </section>
 
-      <section className="identify-router-panel" aria-label="识别方式">
+      {authUser?.role === 'admin' && <section className="identify-router-panel" aria-label="管理员识别工具">
         <div className="auto-identify-summary">
           <span className="auto-identify-summary__icon">
             <Sparkles size={19} />
@@ -3386,8 +3383,8 @@ function CaptureView({
           )}
         </div>
         <details className="parent-review-details">
-          <summary>{authUser?.role === 'admin' ? '管理员识别工具' : '家长复核'}</summary>
-          <p>{authUser?.role === 'admin' ? '用于测试不同识别服务，普通用户不会看到这些技术选项。' : '只有自动结果不确定时才需要选择，孩子可以一直使用自动识别。'}</p>
+          <summary>管理员识别工具</summary>
+          <p>用于测试不同识别服务，普通用户不会看到这些技术选项。</p>
           <div className="identify-target-grid identify-target-grid--review">
             {reviewOptions.map((option) => (
               <button
@@ -3403,7 +3400,7 @@ function CaptureView({
             ))}
           </div>
         </details>
-      </section>
+      </section>}
 
       {!result && <TodayTaskPanel tasks={todayTasks} />}
       {!result && (
