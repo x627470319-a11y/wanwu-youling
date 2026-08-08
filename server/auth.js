@@ -19,7 +19,7 @@ const maxObservationSyncRecords = 500;
 
 const roleLimits = {
   guest: 5,
-  free: 10,
+  free: 30,
   plus: 50,
   pro: 200,
   privileged: 1000,

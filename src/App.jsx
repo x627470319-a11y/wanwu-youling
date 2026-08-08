@@ -138,7 +138,7 @@ const roleLabels = {
 
 const roleQuotaLabels = {
   guest: '累计 5 次',
-  free: '每日 10 次',
+  free: '每日 30 次',
   plus: '每日 50 次',
   pro: '每日 200 次',
   privileged: '每日 1000 次',
