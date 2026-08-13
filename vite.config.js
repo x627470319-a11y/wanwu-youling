@@ -2,15 +2,17 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { apiRequestHandler } from './server/http.js';
 
+const appBasePath = process.env.VITE_BASE_PATH || '/wanwu-youling/';
+
 export default defineConfig({
-  base: process.env.VITE_BASE_PATH || '/',
+  base: appBasePath,
   plugins: [
     react(),
     {
       name: 'wanwu-youling-api',
       configureServer(server) {
         server.middlewares.use(async (req, res, next) => {
-          const configuredBase = process.env.VITE_BASE_PATH || '/';
+          const configuredBase = appBasePath;
           const normalizedBase = configuredBase.endsWith('/') ? configuredBase : `${configuredBase}/`;
           const baseApiPrefix = `${normalizedBase}api/`.replace(/\/+/g, '/');
           const originalUrl = req.url;
