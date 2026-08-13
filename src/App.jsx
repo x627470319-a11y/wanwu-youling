@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   Award,
+  Bookmark,
   BookOpen,
   CalendarDays,
   Camera,
@@ -2474,6 +2476,31 @@ function TopBar({ growth, compact = false, authUser, quota, cloudSync, onLogout 
   );
 }
 
+function PocketHomeHeader({ growth, quota, records }) {
+  const weekStart = Date.now() - (7 * 24 * 60 * 60 * 1000);
+  const weeklyCount = records.filter((record) => getRecordTimestamp(record) >= weekStart).length;
+  const quotaText = quota?.limit === null ? '不限次数' : `今日 ${quota?.remaining ?? 0} 次`;
+
+  return (
+    <header className="pocket-header">
+      <div className="pocket-header__brand">
+        <span><Leaf size={27} /></span>
+        <div>
+          <h1>万物有灵</h1>
+          <p>自然观察档案</p>
+        </div>
+      </div>
+      <p className="pocket-header__progress">
+        已发现 {growth.observedSpeciesCount} 种
+        <span>·</span>
+        本周 +{weeklyCount}
+      </p>
+      <span className="pocket-header__quota">{quotaText}</span>
+      <Search className="pocket-header__watermark" size={92} strokeWidth={1.2} aria-hidden="true" />
+    </header>
+  );
+}
+
 function QuotaHint({ authUser, quota }) {
   if (!quota) return null;
   const exhausted = quota.limit !== null && quota.remaining <= 0;
@@ -2532,6 +2559,23 @@ function TodayTaskPanel({ tasks }) {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+function PocketTaskStrip({ tasks }) {
+  const completedCount = tasks.filter((task) => task.completed).length;
+  const activeTask = tasks.find((task) => !task.completed) || tasks[0];
+  const TaskIcon = activeTask?.icon || Sun;
+
+  return (
+    <section className="pocket-task-strip">
+      <TaskIcon size={21} />
+      <span>
+        <strong>今日任务 · {completedCount}/{tasks.length}</strong>
+        <small>{activeTask?.title || '去户外发现一种小生命'}</small>
+      </span>
+      <ChevronRight size={19} />
     </section>
   );
 }
@@ -2774,7 +2818,42 @@ function ResearchStars({ count = 0 }) {
   );
 }
 
-function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset, onSelectCandidate, resultRef }) {
+function IdentifyingRoute({ draft, progress }) {
+  const total = Math.max(1, Number(progress?.total || getDraftImageQueue(draft).length || 1));
+  const current = Math.max(1, Number(progress?.index || 1));
+
+  return (
+    <main className="identifying-route" aria-label="正在鉴定" aria-live="polite">
+      <header className="route-appbar identifying-route__appbar">
+        <span aria-hidden="true" />
+        <strong>正在鉴定</strong>
+        <span aria-hidden="true" />
+      </header>
+      <div className="identifying-route__stage">
+        <div className="identifying-route__photo">
+          {draft.imageDataUrl ? (
+            <img src={draft.imageDataUrl} alt="正在分析的自然观察照片" />
+          ) : (
+            <img src={getPublicAsset('nature-assets/tiger-swallowtail-field.jpg')} alt="自然观察示例" />
+          )}
+          <span className="identifying-route__scan" aria-hidden="true" />
+          <span className="identifying-route__focus" aria-hidden="true" />
+        </div>
+        <div className="identifying-route__copy">
+          <span>自然研究所</span>
+          <h1>正在寻找它的名字</h1>
+          <p>AI 正在对照外形、花纹与自然资料，请稍等片刻。</p>
+          <div className="identifying-route__progress" aria-label={`正在识别第 ${current} 张，共 ${total} 张`}>
+            <span style={{ width: `${Math.max(18, (current / total) * 100)}%` }} />
+          </div>
+          <small>{total > 1 ? `正在鉴定第 ${current} / ${total} 张` : '正在整理鉴定线索'}</small>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function IdentifyResultPanel({ result, draft, records, authUser, onSave, onDefer, onBack, onSelectCandidate, resultRef }) {
   const headline = getResultHeadline(result, records);
   const trust = getTrustProfile(result.confidence);
   const safety = getSafetyProfile(result);
@@ -2786,14 +2865,13 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
     .map((candidate) => `${getCandidateReferenceKey(candidate)}|${candidate.imageUrl || ''}|${candidate.isPrimaryResult ? 'primary' : 'candidate'}`)
     .join('@@');
   const [candidateReferences, setCandidateReferences] = useState({});
-  const [showCandidates, setShowCandidates] = useState(() => trust.tone !== 'high');
+  const [showCandidates, setShowCandidates] = useState(false);
   const isKnown = hasObservedSpecies(records, result);
   const atlasNo = getAtlasNumber(result, records);
-  const confirmation = getConfirmationPrompt(result);
 
   useEffect(() => {
-    setShowCandidates(trust.tone !== 'high');
-  }, [result.speciesId, result.speciesName, trust.tone]);
+    setShowCandidates(false);
+  }, [result.speciesId, result.speciesName]);
 
   useEffect(() => {
     if (!candidates.length) {
@@ -2838,10 +2916,17 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
       tabIndex="-1"
       aria-label="识别结果"
     >
-      <div className="identify-hero">
-        <button className="identify-result__close" type="button" onClick={onReset} aria-label="关闭识别结果" title="关闭识别结果">
-          <X size={19} />
+      <header className="route-appbar">
+        <button type="button" onClick={onBack} aria-label="返回观察页">
+          <ArrowLeft size={23} />
         </button>
+        <strong>鉴定结果</strong>
+        <button type="button" aria-label="结果已自动保存到历史" title="结果已自动保存到历史">
+          <Bookmark size={22} />
+        </button>
+      </header>
+
+      <div className="identify-hero">
         <div className="identify-hero__photo">
           {draft.imageDataUrl ? (
             <img className="identify-hero__image" src={draft.imageDataUrl} alt={`${result.speciesName} 观察照片`} />
@@ -2856,19 +2941,18 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
         </div>
 
         <div className="identify-title-card">
-          <span className="result-kicker">{isKnown ? '已收录观察' : '自然研究所鉴定'}</span>
-          <strong>{atlasNo}</strong>
+          <span className="result-kicker">{atlasNo.replace('N-', 'FIELD NOTE ')}</span>
+          <strong>{isKnown ? '再次遇见' : headline}</strong>
         </div>
       </div>
 
       <section className="species-identity-card">
-        <div className="species-identity-card__status">
-          <span className="discovery-state">{headline}</span>
-          <span className={`trust-pill trust-pill--${trust.tone}`}>{trust.label}</span>
-        </div>
         <div className="species-identity-card__main">
-          <h1>{result.speciesName}</h1>
-          <p>{result.latin || '待补充学名'}</p>
+          <div>
+            <h1>{result.speciesName}</h1>
+            <p>{result.latin || '待补充学名'}</p>
+          </div>
+          <span className={`trust-pill trust-pill--${trust.tone}`}>{trust.label}</span>
         </div>
 
         <div className="taxonomy-strip">
@@ -2877,12 +2961,6 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
           ))}
         </div>
 
-        {result.notice && (
-          <div className="result-notice result-notice--museum">
-            <Info size={16} />
-            <span>{result.notice}</span>
-          </div>
-        )}
         {authUser?.role === 'admin' && result.engineLabel && (
           <div className="result-engine-note">
             <Sparkles size={15} />
@@ -2890,9 +2968,15 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
             {result.engineNote && <small>{result.engineNote}</small>}
           </div>
         )}
-        <div className="result-history-note">
-          <CalendarDays size={15} />
-          <span>结果已保存在历史，暂时不确认也不会丢失。</span>
+      </section>
+
+      <section className={`safety-level safety-level--${safety.tone}`}>
+        <div className="safety-level__icon">
+          <SafetyIcon size={22} />
+        </div>
+        <div>
+          <strong>{safety.title}</strong>
+          <p>{safety.copy}</p>
         </div>
       </section>
 
@@ -2907,8 +2991,8 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
             <span>
               <Search size={18} />
               <span>
-                <strong>对比其他可能</strong>
-                <small>{showCandidates ? '收起候选' : `${candidates.length} 个方向可供核对`}</small>
+                <strong>查看 {candidates.length} 个可能种类</strong>
+                <small>{showCandidates ? '收起对照' : '点开对照照片'}</small>
               </span>
             </span>
             <ChevronRight size={18} />
@@ -2995,54 +3079,20 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
         </section>
       )}
 
-      <section className={`safety-level safety-level--${safety.tone}`}>
-        <div className="safety-level__icon">
-          <SafetyIcon size={22} />
+      <details className="result-research-details">
+        <summary>
+          <span><Eye size={18} />AI 看到了什么</span>
+          <ChevronRight size={18} />
+        </summary>
+        <div className="research-block visual-evidence">
+          <p className="research-summary">{trust.copy}</p>
+          <ul>
+            {evidence.map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
         </div>
-        <div>
-          <span>{safety.level}</span>
-          <strong>{safety.title}</strong>
-          <p>{safety.copy}</p>
-        </div>
-      </section>
-
-      <section className={`confirmation-panel confirmation-panel--${confirmation.recommendedStatus}`}>
-        <div className="section-title section-title--between">
-          <span>
-            <CheckCircle2 size={18} />
-            <h2>鉴定确认</h2>
-          </span>
-          <strong>{confirmation.recommendedStatus === 'uncertain' ? '建议待确认' : '请确认'}</strong>
-        </div>
-        <p>{confirmation.copy}</p>
-        <div className="confirmation-actions">
-          <button className="save-action collect-action" onClick={() => onSave('confirmed')}>
-            {confirmation.primaryLabel}
-            <ChevronRight size={18} />
-          </button>
-          <button className="secondary-action" onClick={() => onSave('uncertain')}>
-            {confirmation.secondaryLabel}
-          </button>
-          <button className="ghost-action" onClick={onReset}>
-            重新识别
-          </button>
-        </div>
-      </section>
-
-      <section className="research-block visual-evidence">
-        <div className="section-title">
-          <span>
-            <Eye size={18} />
-            <h2>AI 看到了什么</h2>
-          </span>
-        </div>
-        <p className="research-summary">{trust.copy}</p>
-        <ul>
-          {evidence.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      </section>
+      </details>
 
       {(result.referenceImage || result.baikeUrl) && (
         <details className="reference-details">
@@ -3064,6 +3114,16 @@ function IdentifyResultPanel({ result, draft, records, authUser, onSave, onReset
         </details>
       )}
 
+      <div className="result-action-dock">
+        <button className="save-action collect-action" onClick={() => onSave('confirmed')}>
+          <BookOpen size={19} />
+          确认并收录
+        </button>
+        <button className="result-later-action" type="button" onClick={onDefer}>
+          暂不确认，保存到历史
+        </button>
+      </div>
+
     </section>
   );
 }
@@ -3072,13 +3132,17 @@ function CollectionSupplementModal({ result, draft, setDraft, status = 'confirme
   if (!result) return null;
   const copy = identificationStatusCopy[status] || identificationStatusCopy.confirmed;
 
-  const content = (
-    <div className="modal-layer collect-modal-layer" role="dialog" aria-modal="true" aria-label="补充本次观察">
-      <div className="modal-card collect-modal">
-        <button className="celebration-close" onClick={onClose} aria-label="关闭">
-          <X size={18} />
+  return (
+    <main className="collection-detail-route" aria-label="收录详情">
+      <header className="route-appbar">
+        <button type="button" onClick={onClose} aria-label="返回鉴定结果">
+          <ArrowLeft size={23} />
         </button>
-        <div className="collect-modal__header">
+        <strong>收录详情</strong>
+        <span aria-hidden="true" />
+      </header>
+      <div className="collect-modal">
+        <div className="collect-modal__header collection-detail-route__header">
           <div className="collect-modal__photo">
             {draft.imageDataUrl ? <img src={draft.imageDataUrl} alt={`${result.speciesName} 观察照片`} /> : <PawPrint size={30} />}
           </div>
@@ -3103,20 +3167,15 @@ function CollectionSupplementModal({ result, draft, setDraft, status = 'confirme
             <small>没有触碰、追赶或惊扰它，确认后才计入安全观察。</small>
           </span>
         </label>
-        <div className="collect-modal__actions">
-          <button className="secondary-action" onClick={onClose}>
-            先不收录
-          </button>
+        <div className="collect-modal__actions collection-detail-route__actions">
           <button className="save-action" onClick={onConfirm}>
             <BookOpen size={18} />
             {copy.actionLabel}
           </button>
         </div>
       </div>
-    </div>
+    </main>
   );
-
-  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 function CollectionAnimation({ notice }) {
@@ -3169,6 +3228,7 @@ function CaptureView({
   quota,
   onIdentify,
   onSave,
+  onDefer,
   records,
   todayTasks,
   seasonGuide,
@@ -3179,6 +3239,8 @@ function CaptureView({
   onUseLocation,
   onSelectLocalGuide,
   onSelectCandidate,
+  onBackFromResult,
+  onOpenAtlas,
   resultRef,
 }) {
   const cameraInputRef = useRef(null);
@@ -3206,6 +3268,14 @@ function CaptureView({
           : queuedCount > 1
             ? `识别 ${queuedCount} 张`
             : '开始识别';
+  const museumRecords = records
+    .filter((record, index, allRecords) => (
+      allRecords.findIndex((candidate) => (
+        candidate.speciesId === record.speciesId
+        || candidate.speciesName === record.speciesName
+      )) === index
+    ))
+    .slice(0, 2);
 
   async function handleFileChange(event) {
     const files = Array.from(event.target.files || []);
@@ -3264,11 +3334,9 @@ function CaptureView({
           records={records}
           authUser={authUser}
           onSave={onSave}
+          onDefer={onDefer}
           onSelectCandidate={onSelectCandidate}
-          onReset={() => {
-            setResult(null);
-            setDraft(defaultDraft);
-          }}
+          onBack={onBackFromResult}
           resultRef={resultRef}
         />
       </main>
@@ -3276,18 +3344,16 @@ function CaptureView({
   }
 
   return (
-    <main className="screen capture-screen">
+    <main className="screen capture-screen capture-screen--pocket">
       <section className="camera-panel">
         <div className="camera-frame">
           {draft.imageDataUrl ? (
             <img src={draft.imageDataUrl} alt="待识别观察照片" />
           ) : (
-            <div className="camera-empty">
-              <div className="focus-ring">
-                <Camera size={44} />
-              </div>
-              <strong>拍一张自然观察照片</strong>
-              <span>昆虫、鸟类、植物和两栖动物都可以先记录下来</span>
+            <div className="camera-empty camera-empty--photo">
+              <img src={getPublicAsset('nature-assets/tiger-swallowtail-field.jpg')} alt="柑橘凤蝶停在花上的自然观察示例" />
+              <span className="field-note-label">FIELD NOTE 018</span>
+              <span className="camera-ready-cue"><Camera size={16} /> 对准拍摄</span>
             </div>
           )}
           <div className="camera-status">
@@ -3313,18 +3379,14 @@ function CaptureView({
           onChange={handleFileChange}
         />
 
-        <div className="camera-actions">
-          <button className="primary-action" onClick={() => cameraInputRef.current?.click()} disabled={isPreparingPhoto || isIdentifying}>
+        <div className="camera-actions camera-actions--pocket">
+          <button className="primary-action" onClick={() => draft.imageDataUrl ? onIdentify() : cameraInputRef.current?.click()} disabled={isPreparingPhoto || isIdentifying || quotaExhausted}>
             <Camera size={19} />
-            拍照
+            {draft.imageDataUrl ? identifyLabel : '拍照识别'}
           </button>
-          <button className="secondary-action" onClick={() => albumInputRef.current?.click()} disabled={isPreparingPhoto || isIdentifying}>
+          <button className="secondary-action pocket-album-action" onClick={() => albumInputRef.current?.click()} disabled={isPreparingPhoto || isIdentifying} aria-label="从相册选择照片">
             <ImagePlus size={19} />
-            从相册
-          </button>
-          <button className="secondary-action" onClick={onIdentify} disabled={isIdentifying || isPreparingPhoto || !draft.imageDataUrl || quotaExhausted}>
-            {isIdentifying || isPreparingPhoto ? <Loader2 className="spin" size={18} /> : <Sparkles size={18} />}
-            {identifyLabel}
+            <span>相册</span>
           </button>
         </div>
         {imageQueue.length > 1 && (
@@ -3351,7 +3413,6 @@ function CaptureView({
           </div>
         )}
         {photoMessage && <p className="photo-status">{photoMessage}</p>}
-        <QuotaHint authUser={authUser} quota={quota} />
         {isIdentifying && identifyProgress && (
           <div className="identify-progress-note" role="status">
             <Loader2 className="spin" size={16} />
@@ -3402,19 +3463,34 @@ function CaptureView({
         </details>
       </section>}
 
-      {!result && <TodayTaskPanel tasks={todayTasks} />}
       {!result && (
-        <SeasonGuidePanel
-          guide={seasonGuide}
-          localGuide={localGuide}
-          localGuides={localGuides}
-          selectedLocalGuideId={selectedLocalGuideId}
-          locationStatus={locationStatus}
-          onUseLocation={onUseLocation}
-          onSelectLocalGuide={onSelectLocalGuide}
-        />
+        <section className="pocket-museum-preview">
+          <div className="pocket-section-heading">
+            <span><Leaf size={20} />我的自然馆</span>
+            <button type="button" onClick={onOpenAtlas}>查看全部<ChevronRight size={17} /></button>
+          </div>
+          <div className="pocket-specimen-row">
+            {museumRecords.map((record) => (
+              <button type="button" key={record.id} onClick={onOpenAtlas}>
+                <PhotoThumb record={record} compact />
+                <span>{record.speciesName}</span>
+              </button>
+            ))}
+            {museumRecords.length < 2 && commonAtlasEntries.slice(0, 2 - museumRecords.length).map((entry) => (
+              <button type="button" key={entry.id} onClick={onOpenAtlas}>
+                <img src={getPublicAsset(entry.art)} alt={entry.name} />
+                <span>{entry.name}</span>
+              </button>
+            ))}
+            <button type="button" className="pocket-specimen-unknown" onClick={onOpenAtlas}>
+              <PawPrint size={35} />
+              <span>？？？</span>
+            </button>
+          </div>
+        </section>
       )}
-      {!result && <ObservationSupplement draft={draft} setDraft={setDraft} />}
+
+      {!result && <PocketTaskStrip tasks={todayTasks} />}
     </main>
   );
 }
@@ -5125,47 +5201,6 @@ function UnlockCelebration({ item, onClose }) {
   );
 }
 
-function IdentifySuccessPopup({ notice, onClose, onViewResult }) {
-  if (!notice) return null;
-  const result = notice.result || notice;
-  const noticeDraft = notice.draft || {};
-  const total = notice.total || 1;
-  const index = notice.index || 1;
-
-  return (
-    <div className="identify-popup" role="dialog" aria-modal="true" aria-label="识别结果待确认">
-      <div className="identify-popup__card">
-        <button className="identify-popup__close" type="button" onClick={onClose} aria-label="关闭识别结果提示">
-          <X size={18} />
-        </button>
-        <div className="identify-popup__photo">
-          {noticeDraft.imageDataUrl ? <img src={noticeDraft.imageDataUrl} alt={`${result.speciesName} 观察照片`} /> : <PawPrint size={38} />}
-          <div className="identify-popup__scan" aria-hidden="true" />
-        </div>
-        <div className="identify-popup__body">
-          <span className="result-kicker">{total > 1 ? `第 ${index} / ${total} 张` : '自然研究所鉴定'}</span>
-          <h2>{result.speciesName || '待确认自然观察'}</h2>
-          <p>{result.latin || result.group || '等待进一步确认'}</p>
-          <div className="identify-popup__saved">
-            <CheckCircle2 size={16} />
-            <span>已先保存到历史识别；不确认也不会丢失。</span>
-          </div>
-          <small>你可以现在查看并确认，也可以关闭后稍后到「历史」里继续确认。</small>
-        </div>
-        <div className="identify-popup__actions">
-          <button className="save-action" type="button" onClick={onViewResult}>
-            查看结果
-            <ChevronRight size={18} />
-          </button>
-          <button className="secondary-action" type="button" onClick={onClose}>
-            稍后确认
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function BottomNav({ activeTab, setActiveTab }) {
   return (
     <nav className="bottom-nav" aria-label="主导航">
@@ -5199,7 +5234,6 @@ export default function App() {
   const [identifyProgress, setIdentifyProgress] = useState(null);
   const [toast, setToast] = useState('');
   const [unlockCelebration, setUnlockCelebration] = useState(null);
-  const [identifyNotice, setIdentifyNotice] = useState(null);
   const [collectionNotice, setCollectionNotice] = useState(null);
   const [collectionSupplementOpen, setCollectionSupplementOpen] = useState(false);
   const [collectionStatus, setCollectionStatus] = useState('confirmed');
@@ -5338,18 +5372,6 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  function closeIdentifyNotice({ scrollToResult = false } = {}) {
-    setIdentifyNotice(null);
-    if (!scrollToResult) return;
-
-    window.requestAnimationFrame(() => {
-      const element = resultRef.current;
-      if (!element) return;
-      const targetTop = element.getBoundingClientRect().top + window.scrollY - 14;
-      window.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
-    });
-  }
-
   async function handleIdentify() {
     let identifyItems = getDraftImageQueue(draft);
     if (!identifyItems.length) {
@@ -5406,12 +5428,7 @@ export default function App() {
           successCount += 1;
           setIdentifyHistory((current) => [savedHistoryEntry, ...current].slice(0, identifyHistoryLimit));
           setResult(resultWithHistory);
-          setIdentifyNotice({
-            result: resultWithHistory,
-            draft: itemDraft,
-            index: index + 1,
-            total: identifyItems.length,
-          });
+          window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
           if (aiResult.quota) setAuth((current) => ({ ...current, quota: aiResult.quota }));
         } catch (error) {
           failedCount += 1;
@@ -5457,6 +5474,20 @@ export default function App() {
     if (!result) return;
     setCollectionStatus(status === 'uncertain' ? 'uncertain' : 'confirmed');
     setCollectionSupplementOpen(true);
+  }
+
+  function handleDeferResult() {
+    setResult(null);
+    setCollectionSupplementOpen(false);
+    setToast('识别结果已保存在历史');
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  }
+
+  function handleBackFromResult() {
+    setResult(null);
+    setCollectionSupplementOpen(false);
+    setCollectionStatus('confirmed');
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   }
 
   function handleSave() {
@@ -5700,19 +5731,34 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${activeTab === 'capture' && (result || collectionSupplementOpen || isIdentifying) ? 'app-shell--route' : ''}`}>
       <div className="app-background" />
-      <div className="phone-shell">
-        <TopBar
-          growth={growth}
-          compact={activeTab === 'capture' && Boolean(result)}
-          authUser={auth.user}
-          quota={auth.quota}
-          cloudSync={cloudSync}
-          onLogout={handleLogout}
-        />
+      <div className={`phone-shell ${activeTab === 'capture' && (result || collectionSupplementOpen || isIdentifying) ? 'phone-shell--route' : ''}`}>
+        {activeTab === 'capture' && !result && !collectionSupplementOpen && !isIdentifying ? (
+          <PocketHomeHeader growth={growth} quota={auth.quota} records={records} />
+        ) : activeTab !== 'capture' ? (
+          <TopBar
+            growth={growth}
+            compact
+            authUser={auth.user}
+            quota={auth.quota}
+            cloudSync={cloudSync}
+            onLogout={handleLogout}
+          />
+        ) : null}
 
-        {activeTab === 'capture' && (
+        {activeTab === 'capture' && isIdentifying ? (
+          <IdentifyingRoute draft={draft} progress={identifyProgress} />
+        ) : collectionSupplementOpen && result ? (
+          <CollectionSupplementModal
+            result={result}
+            draft={draft}
+            setDraft={setDraft}
+            status={collectionStatus}
+            onConfirm={handleSave}
+            onClose={() => setCollectionSupplementOpen(false)}
+          />
+        ) : activeTab === 'capture' && (
           <CaptureView
             draft={draft}
             setDraft={setDraft}
@@ -5724,7 +5770,10 @@ export default function App() {
             quota={auth.quota}
             onIdentify={handleIdentify}
             onSave={handlePrepareCollection}
+            onDefer={handleDeferResult}
             onSelectCandidate={handleSelectCandidate}
+            onBackFromResult={handleBackFromResult}
+            onOpenAtlas={() => setActiveTab('atlas')}
             records={records}
             todayTasks={todayTasks}
             seasonGuide={seasonGuide}
@@ -5764,7 +5813,7 @@ export default function App() {
 
       </div>
 
-      <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
+      {!(activeTab === 'capture' && (result || collectionSupplementOpen || isIdentifying)) && <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />}
 
       {toast && (
         <div className="toast" role="status">
@@ -5773,21 +5822,6 @@ export default function App() {
         </div>
       )}
 
-      <IdentifySuccessPopup
-        notice={identifyNotice}
-        onClose={() => closeIdentifyNotice()}
-        onViewResult={() => closeIdentifyNotice({ scrollToResult: true })}
-      />
-      {collectionSupplementOpen && (
-        <CollectionSupplementModal
-          result={result}
-          draft={draft}
-          setDraft={setDraft}
-          status={collectionStatus}
-          onConfirm={handleSave}
-          onClose={() => setCollectionSupplementOpen(false)}
-        />
-      )}
       <CollectionAnimation notice={collectionNotice} />
       {quotaNotice && <QuotaNotice onRegister={handleRegisterFromQuota} onClose={() => setQuotaNotice(false)} />}
       <UnlockCelebration item={unlockCelebration} onClose={() => setUnlockCelebration(null)} />

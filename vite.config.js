@@ -10,13 +10,24 @@ export default defineConfig({
       name: 'wanwu-youling-api',
       configureServer(server) {
         server.middlewares.use(async (req, res, next) => {
+          const configuredBase = process.env.VITE_BASE_PATH || '/';
+          const normalizedBase = configuredBase.endsWith('/') ? configuredBase : `${configuredBase}/`;
+          const baseApiPrefix = `${normalizedBase}api/`.replace(/\/+/g, '/');
+          const originalUrl = req.url;
+
+          if (req.url?.startsWith(baseApiPrefix)) {
+            req.url = req.url.slice(normalizedBase.length - 1);
+          }
+
           if (!req.url?.startsWith('/api/')) {
+            req.url = originalUrl;
             next();
             return;
           }
 
           const handled = await apiRequestHandler(req, res);
           if (!handled && !res.writableEnded) {
+            req.url = originalUrl;
             next();
           }
         });
