@@ -2248,6 +2248,10 @@ function AuthView({ initialMode = 'login', onAuthenticated }) {
               登录
             </button>
             <p className="auth-footnote">还没有账号？可以创建自然观察档案，也可以先用游客体验试用 5 次。</p>
+            <a className="auth-admin-link" href={getPublicAsset('admin')}>
+              <LockKeyhole size={15} />
+              管理员请从这里进入后台
+            </a>
           </form>
         ) : (
           <form className="auth-form register-form" onSubmit={submitRegister}>
@@ -4375,7 +4379,7 @@ function AdminApp({ auth, onAuthenticated }) {
             </div>
             <div>
               <h1>万物有灵后台</h1>
-              <p>管理会员、邀请码和识别额度。</p>
+              <p>管理员账号为 admin，用于管理会员、邀请码和识别额度。</p>
             </div>
           </div>
           {message && (
@@ -4409,6 +4413,10 @@ function AdminApp({ auth, onAuthenticated }) {
               {loading ? <Loader2 className="spin" size={18} /> : <KeyRound size={18} />}
               登录后台
             </button>
+            <a className="auth-admin-link" href={getPublicAsset('')}>
+              <ArrowLeft size={15} />
+              返回会员登录
+            </a>
           </form>
         </main>
       </div>

@@ -468,6 +468,22 @@ button {
   line-height: 1.5;
 }
 
+.auth-admin-link {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #37666f;
+  font-size: 12px;
+  font-weight: 850;
+  text-decoration: none;
+}
+
+.auth-admin-link:hover {
+  color: #0f6b7f;
+}
+
 .profile-preferences {
   overflow: hidden;
   background: #f7fbfa;
