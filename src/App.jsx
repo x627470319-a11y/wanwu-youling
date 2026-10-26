@@ -62,6 +62,7 @@ import { calculateGrowth } from './growth';
 import {
   clearIdentifyHistory,
   clearRecords,
+  getStorageScope,
   loadIdentifyHistory,
   loadRecords,
   saveIdentifyHistory,
@@ -179,7 +180,7 @@ function sortRecords(records) {
 }
 
 function mergeObservationRecords(localRecords = [], cloudRecords = []) {
-  const merged = new Map();
+  const merged = new globalThis.Map();
   [...cloudRecords, ...localRecords].forEach((record) => {
     if (!record || typeof record !== 'object') return;
     const key = record.id || `${record.speciesId || record.speciesName || 'record'}-${record.createdAt || Math.random()}`;
@@ -836,7 +837,8 @@ function isCandidateReferenceReliable(candidate, reference, result) {
   if (candidate?.baikeUrl && pageUrl === candidate.baikeUrl) return true;
   if (candidate?.isPrimaryResult && result?.baikeUrl && pageUrl === result.baikeUrl) return true;
 
-  const referenceTitle = [reference.title, reference.latin, reference.query, reference.summary].filter(Boolean).join(' ');
+  // A search query describes the lookup request, not the returned image.
+  const referenceTitle = [reference.title, reference.latin, reference.summary].filter(Boolean).join(' ');
   if (hasMeaningfulTextMatch(candidate?.name, referenceTitle)) return true;
   if (hasLatinMatch(candidate?.latin, referenceTitle)) return true;
 
@@ -1072,7 +1074,7 @@ function getConfirmationTips(entry) {
 }
 
 function getAtlasEntries(records) {
-  const sourceRecords = records.length ? records : demoRecords;
+  const sourceRecords = records;
   const entries = speciesCatalog.map((species, index) => {
     const observations = sourceRecords.filter((record) => record.speciesId === species.id || record.speciesName === species.name);
     const confirmedObservations = observations.filter(isConfirmedObservation);
@@ -3480,12 +3482,12 @@ function CaptureView({
                 <span>{record.speciesName}</span>
               </button>
             ))}
-            {museumRecords.length < 2 && commonAtlasEntries.slice(0, 2 - museumRecords.length).map((entry) => (
-              <button type="button" key={entry.id} onClick={onOpenAtlas}>
-                <img src={getPublicAsset(entry.art)} alt={entry.name} />
-                <span>{entry.name}</span>
+            {museumRecords.length < 2 && (
+              <button type="button" className="pocket-specimen-empty" onClick={onOpenAtlas}>
+                <Search size={24} />
+                <span>发现后点亮自然馆</span>
               </button>
-            ))}
+            )}
             <button type="button" className="pocket-specimen-unknown" onClick={onOpenAtlas}>
               <PawPrint size={35} />
               <span>？？？</span>
@@ -5233,8 +5235,8 @@ export default function App() {
   const [auth, setAuth] = useState({ loading: true, user: null, quota: null });
   const [authInitialMode, setAuthInitialMode] = useState('login');
   const [quotaNotice, setQuotaNotice] = useState(false);
-  const [records, setRecords] = useState(() => loadRecords());
-  const [identifyHistory, setIdentifyHistory] = useState(() => loadIdentifyHistory());
+  const [records, setRecords] = useState([]);
+  const [identifyHistory, setIdentifyHistory] = useState([]);
   const [activeTab, setActiveTab] = useState('capture');
   const [draft, setDraft] = useState(defaultDraft);
   const [result, setResult] = useState(null);
@@ -5253,6 +5255,7 @@ export default function App() {
   const cloudSyncPausedRef = useRef(false);
   const cloudSyncLastJsonRef = useRef('');
   const cloudSyncTimerRef = useRef(null);
+  const storageScopeRef = useRef('anonymous');
   const isAdminRoute =
     typeof window !== 'undefined' && window.location.pathname.replace(/\/+$/, '').endsWith('/admin');
 
@@ -5262,22 +5265,28 @@ export default function App() {
   const localGuide = useMemo(() => getLocalGuideById(selectedLocalGuideId), [selectedLocalGuideId]);
 
   useEffect(() => {
-    const saved = saveRecords(records);
+    if (auth.loading || !auth.user || isAdminRoute) return;
+    const saved = saveRecords(records, storageScopeRef.current);
     if (!saved && records.length) {
       setToast('本机存储空间不足，建议先导出或清理旧记录。');
     }
-  }, [records]);
+  }, [records, auth.loading, auth.user, isAdminRoute]);
 
   useEffect(() => {
-    const saved = saveIdentifyHistory(identifyHistory);
+    if (auth.loading || !auth.user || isAdminRoute) return;
+    const saved = saveIdentifyHistory(identifyHistory, storageScopeRef.current);
     if (!saved && identifyHistory.length) {
       setToast('历史识别保存失败，建议清理旧历史或导出图鉴。');
     }
-  }, [identifyHistory]);
+  }, [identifyHistory, auth.loading, auth.user, isAdminRoute]);
 
   useEffect(() => {
     getAuthState()
       .then((payload) => {
+        const scope = getStorageScope(payload.user);
+        storageScopeRef.current = scope;
+        setRecords(loadRecords(scope));
+        setIdentifyHistory(loadIdentifyHistory(scope));
         setAuth({ loading: false, user: payload.user, quota: payload.quota });
       })
       .catch(() => {
@@ -5309,14 +5318,14 @@ export default function App() {
         const payload = await fetchCloudRecords();
         if (cancelled) return;
         const cloudRecords = Array.isArray(payload.records) ? payload.records : [];
-        const localRecords = loadRecords();
+        const localRecords = loadRecords(storageScopeRef.current);
         const mergedRecords = mergeObservationRecords(localRecords, cloudRecords);
         const mergedJson = JSON.stringify(mergedRecords);
         const cloudJson = JSON.stringify(sortRecords(cloudRecords));
 
         if (JSON.stringify(sortRecords(localRecords)) !== mergedJson) {
           setRecords(mergedRecords);
-          saveRecords(mergedRecords);
+          saveRecords(mergedRecords, storageScopeRef.current);
         }
 
         if (mergedJson !== cloudJson) {
@@ -5412,7 +5421,6 @@ export default function App() {
           imageDataUrl: item.imageDataUrl,
           fileName: item.fileName,
         };
-        setDraft(itemDraft);
         setIdentifyProgress({
           index: index + 1,
           total: identifyItems.length,
@@ -5435,6 +5443,10 @@ export default function App() {
 
           successCount += 1;
           setIdentifyHistory((current) => [savedHistoryEntry, ...current].slice(0, identifyHistoryLimit));
+          // Keep the result photo and the AI response in one state transition.
+          // This prevents a later failed item in a multi-photo queue from leaving
+          // the previous result paired with the wrong preview image.
+          setDraft(itemDraft);
           setResult(resultWithHistory);
           window.requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
           if (aiResult.quota) setAuth((current) => ({ ...current, quota: aiResult.quota }));
@@ -5601,7 +5613,7 @@ export default function App() {
   function handleClearHistory() {
     const ok = window.confirm('确认清空本机历史识别吗？这不会删除已经收录到图鉴的记录。');
     if (!ok) return;
-    clearIdentifyHistory();
+    clearIdentifyHistory(storageScopeRef.current);
     setIdentifyHistory([]);
     setToast('历史识别已清空');
   }
@@ -5687,7 +5699,7 @@ export default function App() {
   }
 
   function handleReset() {
-    clearRecords();
+    clearRecords(storageScopeRef.current);
     setRecords([]);
     setResult(null);
     setDraft(defaultDraft);
@@ -5697,6 +5709,10 @@ export default function App() {
   }
 
   function handleAuthenticated(payload) {
+    const scope = getStorageScope(payload.user);
+    storageScopeRef.current = scope;
+    setRecords(loadRecords(scope));
+    setIdentifyHistory(loadIdentifyHistory(scope));
     setAuth({ loading: false, user: payload.user, quota: payload.quota });
     setToast(payload.user?.role === 'guest' ? '游客体验已开启' : '已登录自然观察档案');
   }

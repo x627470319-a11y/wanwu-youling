@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wanwu-youling-shell-v14';
+const CACHE_NAME = 'wanwu-youling-shell-v15';
 const APP_SHELL = ['', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-maskable.svg'].map((path) =>
   new URL(path, self.registration.scope).toString()
 );
@@ -12,7 +12,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(
+        keys
+          .filter((key) => key.startsWith('wanwu-youling-') && key !== CACHE_NAME)
+          .map((key) => caches.delete(key)),
+      ))
   );
   self.clients.claim();
 });

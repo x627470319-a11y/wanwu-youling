@@ -603,48 +603,15 @@ function needsVisionCandidateFallback(speciesName = '', group = '') {
 }
 
 function createVisionCandidateFallback({ speciesName = '', category = '', group = '', visualEvidence = [] }) {
-  const evidenceText = `${speciesName} ${category} ${group} ${visualEvidence.join(' ')}`;
-
-  if (/幼虫|蛹|若虫|鳞翅|蛾|蝶|虫/.test(evidenceText)) {
-    return [
-      {
-        name: '鳞翅目幼虫',
-        latin: 'Lepidoptera larva',
-        confidence: 58,
-        reason: '有明显分节、体表斑纹，形态更像蛾或蝶的幼虫。',
-      },
-      {
-        name: '凤蝶科幼虫',
-        latin: 'Papilionidae larva',
-        confidence: 46,
-        reason: '部分幼虫会伪装成鸟粪或枯斑，需结合寄主植物确认。',
-      },
-      {
-        name: '尺蛾科幼虫',
-        latin: 'Geometridae larva',
-        confidence: 38,
-        reason: '细长体形和贴叶停留常见于尺蛾类幼虫，但照片角度仍不足。',
-      },
-      {
-        name: '夜蛾科幼虫',
-        latin: 'Noctuidae larva',
-        confidence: 34,
-        reason: '夜蛾类幼虫花纹变化很大，适合作为低置信候选方向。',
-      },
-    ];
-  }
-
-  if (category === '植物') {
-    return [
-      { name: '被子植物', latin: 'Angiosperms', confidence: 52, reason: '可先根据叶片、花和果实继续确认。' },
-      { name: '草本植物', latin: 'Herbaceous plant', confidence: 38, reason: '如果茎较软、植株较矮，可作为候选方向。' },
-      { name: '木本植物', latin: 'Woody plant', confidence: 32, reason: '如果有木质枝条或树皮，再考虑这个方向。' },
-    ];
-  }
-
-  return [
-    { name: '待确认生物类群', confidence: 40, reason: '照片线索不足，建议补拍侧面、背面和出现环境。' },
-  ];
+  // Do not fabricate named species when the vision model returned no usable
+  // candidates. A made-up fallback can lead the reference service to show an
+  // unrelated organism as if it were a real possibility.
+  const broadGroup = group || (category === '植物' ? '植物类群' : `${category || '生物'}类群`);
+  return [{
+    name: `待确认${broadGroup}`,
+    confidence: 35,
+    reason: '照片线索不足，建议补拍侧面、背面和出现环境。',
+  }];
 }
 
 function mapQwenVisionResult(content = '', usage = null) {
@@ -717,7 +684,7 @@ async function identifyWithQwenVision({ imageDataUrl, fileName = '', scene = '' 
     '你是儿童自然观察应用“万物有灵”的自然图鉴识别助手。请直接观察图片，识别主要生物。',
     '只返回 JSON，不要 Markdown，不要额外解释。',
     'JSON 字段：name、latin、category、group、confidence、intro、fact、hint、safety、visualEvidence、candidates。',
-    'candidates 必须是数组，至少 3 个候选；每个候选包含 name、latin、confidence、reason。',
+    'candidates 只填写你确实能从图片支持的 0-3 个候选；每个候选包含 name、latin、confidence、reason。不要为了凑数量编造候选。',
     'category 只能从 昆虫、植物、鸟类、哺乳动物、爬行动物、两栖动物、其他 中选择。',
     'confidence 为 0-100。幼虫、蛹、相似物种或照片不清晰时，不要编造具体种名；主名称可以写“待确认幼虫”“某类蛾幼虫”，但 candidates 必须给出可能的科、属或物种方向。',
     '如果看到幼虫，请优先判断可能属于哪类鳞翅目幼虫，例如凤蝶科、尺蛾科、夜蛾科、舟蛾科等；能判断物种再给物种，不能判断就给科/属级方向。',
