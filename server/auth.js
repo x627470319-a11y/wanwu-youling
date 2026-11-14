@@ -1316,3 +1316,11 @@ export function listUsageLogs(filters = {}) {
     createdAt: row.created_at,
   }));
 }
+
+
+export function createAdminSsoSession(req, res, config) {
+  if (config.localUsername !== getAdminUsername()) {
+    throw new Error('Bound administrator does not match the configured administrator');
+  }
+  createSession({ req, res, kind: 'admin', ipHash: hashIp(req), seconds: adminSessionSeconds });
+}
